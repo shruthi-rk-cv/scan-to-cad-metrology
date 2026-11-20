@@ -1,0 +1,68 @@
+# ==========================================
+# CMake / C++ build artifacts
+# ==========================================
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+Testing/
+
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dll
+*.exe
+*.out
+
+# ==========================================
+# Generated synthetic datasets
+# ==========================================
+data/synthetic/
+data/generated/
+data/raw/
+
+# ==========================================
+# Generated inspection outputs
+# ==========================================
+results/
+experiments/outputs/
+experiments/results/
+
+# ==========================================
+# Python validation / plotting
+# ==========================================
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# ==========================================
+# Claude Code local configuration
+# ==========================================
+.claude/settings.local.json
+.claude/.cc-writes/
+
+# ==========================================
+# Secrets and environment variables
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# IDE / OS temporary files
+# ==========================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
