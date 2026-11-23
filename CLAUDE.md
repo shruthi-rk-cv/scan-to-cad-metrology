@@ -1,10 +1,10 @@
-# CLAUDE.md — MetroCore Engine
+# CLAUDE.md — Scan-to-CAD Metrology
 
 Guidance for AI-assisted development in this repository.
 
 ## Purpose and authority
 
-MetroCore Engine performs automated 3D scan-to-CAD inspection and dimensional metrology: rigid
+Scan-to-CAD Metrology performs automated 3D scan-to-CAD inspection and dimensional metrology: rigid
 registration of a scan to an STL CAD reference, surface deviation computation, tolerance
 evaluation, defect identification, coverage assessment and verdict reporting.
 
