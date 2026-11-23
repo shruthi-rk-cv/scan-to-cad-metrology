@@ -29,7 +29,8 @@ add_executable(core_tests
     tests/core/test_status.cpp
     tests/core/test_rigid_transform.cpp
     tests/core/test_point_cloud.cpp
-    tests/core/test_units.cpp)
+    tests/core/test_units.cpp
+    tests/core/test_rng.cpp)
 target_link_libraries(core_tests PRIVATE scan_to_cad_core GTest::gtest_main)
 
 add_test(NAME core_tests COMMAND core_tests)
