@@ -12,14 +12,31 @@ add_executable(scan-to-cad-metrology src/main.cpp)
 target_link_libraries(scan-to-cad-metrology PRIVATE Open3D::Open3D)
 
 # Foundational core: header-only, Eigen only (SPEC §3.2, §6.1).
-find_package(Eigen3 REQUIRED NO_MODULE)
+# Eigen is taken from the Open3D installation so that every project target
+# and libOpen3D use one Eigen header tree (SPEC §24 D3).
+if(NOT TARGET Open3D::3rdparty_eigen3)
+    message(FATAL_ERROR
+        "Open3D::3rdparty_eigen3 not provided by the Open3D package; "
+        "the Open3D-bundled Eigen is required for consistent Eigen headers.")
+endif()
 
 add_library(scan_to_cad_core INTERFACE)
 target_include_directories(scan_to_cad_core INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(scan_to_cad_core INTERFACE Eigen3::Eigen)
+target_link_libraries(scan_to_cad_core INTERFACE Open3D::3rdparty_eigen3)
 
-# Unit tests (SPEC §15.2, §20). Open3D is intentionally not linked.
+# Open3D mesh reader: the only project code that includes Open3D headers
+# (SPEC §3.2, §6.10). Open3D include paths are not propagated to consumers.
+add_library(scan_to_cad_adapters STATIC adapters/mesh_reader.cpp)
+target_link_libraries(scan_to_cad_adapters
+    PUBLIC scan_to_cad_core
+    PRIVATE Open3D::Open3D)
+
+# STL loading (SPEC §6.2).
+add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp)
+target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters)
+
+# Unit tests (SPEC §15.2, §20). core_tests does not link Open3D.
 enable_testing()
 # Use the system GoogleTest (SPEC §20). CMAKE_PREFIX_PATH is skipped so the
 # GoogleTest copy shipped inside the Open3D prefix is not selected.
@@ -36,3 +53,11 @@ target_link_libraries(core_tests PRIVATE scan_to_cad_core GTest::gtest_main)
 
 add_test(NAME core_tests COMMAND core_tests)
 set_tests_properties(core_tests PROPERTIES LABELS unit)
+
+add_executable(io_tests tests/io/test_stl_loader.cpp)
+target_link_libraries(io_tests PRIVATE scan_to_cad_io GTest::gtest_main)
+target_compile_definitions(io_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+
+add_test(NAME io_tests COMMAND io_tests)
+set_tests_properties(io_tests PROPERTIES LABELS unit)
