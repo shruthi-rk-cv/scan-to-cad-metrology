@@ -18,8 +18,8 @@ namespace scan_to_cad {
 // extension. Vertices are returned as stored in the file (no unit
 // conversion) and triangles as vertex-index triples. Coincident vertices are
 // joined only when their facet normals also agree (observed behaviour), so
-// the vertex count depends on the file and shared vertex indices are not
-// guaranteed. On failure the outputs are left unchanged. Open3D reports
+// the vertex count depends on the file; the STL loader welds them
+// afterwards. On failure the outputs are left unchanged. Open3D reports
 // failure as a boolean only, so no byte offset or line is available.
 [[nodiscard]] Status read_triangle_mesh_arrays(
     const std::string& path, std::vector<Eigen::Vector3d>& vertices,

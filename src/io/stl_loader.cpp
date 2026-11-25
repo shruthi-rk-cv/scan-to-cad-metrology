@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "adapters/mesh_reader.hpp"
+#include "cad/mesh_welding.hpp"
 
 namespace scan_to_cad {
 
@@ -70,7 +71,14 @@ Status load_stl(const std::string& path, LengthUnit declared_unit,
     if (!s.is_ok()) {
         return with_path(s, path);
     }
-    out = std::move(mesh);
+    // Open3D keeps coincident vertices apart when their facet normals differ;
+    // weld them by exact coordinate (SPEC §4.1, §7).
+    TriangleMesh welded;
+    s = weld_vertices_exact(mesh, welded);
+    if (!s.is_ok()) {
+        return with_path(s, path);
+    }
+    out = std::move(welded);
     return Status::ok();
 }
 

@@ -15,9 +15,10 @@ namespace scan_to_cad {
 // `declared_unit` to millimetres. Errors: unsupported unit, missing,
 // non-regular, empty or non-".stl" file, a file the reader rejects, an empty
 // mesh, a non-finite or overflowing coordinate, an out-of-range index. The
-// error message names the path. On failure `out` is left unchanged. Vertex
-// sharing between triangles is not guaranteed; see adapters/mesh_reader.hpp.
-// Mesh validation (SPEC §7) is not performed.
+// error message names the path. On failure `out` is left unchanged. Vertices
+// with exactly equal coordinates (mm) are welded (cad/mesh_welding.hpp);
+// triangle order, winding and count are unchanged. Mesh validation (SPEC §7)
+// is not performed; call validate_mesh (cad/mesh_validation.hpp).
 [[nodiscard]] Status load_stl(const std::string& path,
                               LengthUnit declared_unit, TriangleMesh& out);
 

@@ -21,12 +21,15 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
+#include "cad/mesh_geometry.hpp"
+#include "cad/mesh_validation.hpp"
 #include "cad/triangle_mesh.hpp"
 #include "core/status.hpp"
 #include "core/units.hpp"
@@ -85,6 +88,67 @@ void write_binary_stl(const std::filesystem::path& p, const Box& box,
         const std::uint16_t attr = 0;
         f.write(reinterpret_cast<const char*>(&attr), 2);
     }
+}
+
+// End-to-end check of a loaded package box (SPEC §4.1, §7): exact welding to
+// 8 vertices, analytic area, volume, bounds and normals, and a clean
+// validation report. Expected normals are analytic (facet order: bottom,
+// top, front y=0, back y=1, left x=0, right x=1; two triangles each), not the
+// normals stored in the file. Integer coordinates make the inputs exact;
+// bounds are SPEC §15.1 with c = 100 and s = 40 mm. Area 2(40*25 + 40*10 +
+// 25*10) = 3300 mm^2, volume 40*25*10 = 10000 mm^3.
+void expect_package_box(const TriangleMesh& m) {
+    using namespace scan_to_cad;
+    EXPECT_EQ(m.vertex_count(), 8u);
+    ASSERT_EQ(m.triangle_count(), 12u);
+
+    const double s = 40.0;
+    double area = 0.0, volume = 0.0;
+    ASSERT_TRUE(total_area_mm2(m, area).is_ok());
+    ASSERT_TRUE(signed_volume_mm3(m, volume).is_ok());
+    EXPECT_NEAR(area, 3300.0, kC * kEps * s * s);
+    EXPECT_NEAR(volume, 10000.0, kC * kEps * s * s * s);
+
+    MeshBounds b;
+    ASSERT_TRUE(mesh_bounds(m, b).is_ok());
+    EXPECT_NEAR(b.min_mm.norm(), 0.0, kC * kEps * s);
+    EXPECT_NEAR((b.extent_mm - Eigen::Vector3d(40, 25, 10)).norm(), 0.0,
+                kC * kEps * s);
+
+    const std::array<Eigen::Vector3d, 6> face_normals = {
+        Eigen::Vector3d(0, 0, -1), Eigen::Vector3d(0, 0, 1),
+        Eigen::Vector3d(0, -1, 0), Eigen::Vector3d(0, 1, 0),
+        Eigen::Vector3d(-1, 0, 0), Eigen::Vector3d(1, 0, 0)};
+    const double face_areas[6] = {1000.0, 1000.0, 400.0, 400.0, 250.0, 250.0};
+    for (std::size_t i = 0; i < 12; ++i) {
+        std::optional<Eigen::Vector3d> n;
+        ASSERT_TRUE(triangle_unit_normal(m, i, n).is_ok());
+        ASSERT_TRUE(n.has_value()) << "triangle " << i;
+        EXPECT_LE((*n - face_normals[i / 2]).cwiseAbs().maxCoeff(), kC * kEps)
+            << "triangle " << i;
+        double a = 0.0;
+        ASSERT_TRUE(triangle_area_mm2(m, i, a).is_ok());
+        EXPECT_NEAR(a, 0.5 * face_areas[i / 2], kC * kEps * s * s);
+    }
+
+    MeshValidationReport r;
+    ASSERT_TRUE(validate_mesh(m, r).is_ok());
+    EXPECT_EQ(r.vertex_count, 8u);
+    EXPECT_EQ(r.triangle_count, 12u);
+    EXPECT_EQ(r.zero_area_triangle_count, 0u);
+    EXPECT_EQ(r.boundary_edge_count, 0u);
+    EXPECT_EQ(r.non_manifold_edge_count, 0u);
+    EXPECT_EQ(r.inconsistent_edge_count, 0u);
+    EXPECT_EQ(r.vertex_manifold, CheckResult::Pass);
+    EXPECT_EQ(r.self_intersection, CheckResult::Pass);
+    EXPECT_TRUE(r.watertight);
+    EXPECT_TRUE(r.orientation_consistent);
+    EXPECT_EQ(r.component_count, 1u);
+    EXPECT_TRUE(r.outward_oriented);
+    EXPECT_TRUE(r.topology_prerequisites_met);
+    EXPECT_EQ(r.shell_nesting, CheckResult::NotEvaluated);
+    EXPECT_EQ(r.sign_verification, CheckResult::NotEvaluated);
+    EXPECT_FALSE(r.signed_distance_eligible);
 }
 
 class StlLoaderTest : public ::testing::Test {
@@ -150,26 +214,15 @@ protected:
     std::filesystem::path dir_;
 };
 
-TEST_F(StlLoaderTest, AsciiFixtureLoadsWithKnownExtents) {
+TEST_F(StlLoaderTest, AsciiFixtureIsWeldedAndValid) {
     TriangleMesh m;
     const Status s =
         scan_to_cad::load_stl(fixture_path(), LengthUnit::Millimetre, m);
     ASSERT_TRUE(s.is_ok()) << s.message();
-    EXPECT_EQ(m.triangle_count(), 12u);
-    // The vertex count is not asserted: Open3D does not join coincident
-    // vertices that carry different facet normals, so it depends on the file
-    // (observed: 24 for this fixture, 8 for the same box with zero normals).
-    EXPECT_GE(m.vertex_count(), 8u);
-    for (std::size_t i = 0; i < m.triangle_count(); ++i) {
-        for (int idx : m.triangle(i)) {
-            EXPECT_GE(idx, 0);
-            EXPECT_LT(static_cast<std::size_t>(idx), m.vertex_count());
-        }
-    }
-    expect_extents(m, 40.0, 25.0, 10.0);
+    expect_package_box(m);
 }
 
-TEST_F(StlLoaderTest, BinaryStlLoadsWithKnownExtents) {
+TEST_F(StlLoaderTest, BinaryStlIsWeldedAndValid) {
     const Box box;
     const auto p = in_dir("box_binary.stl");
     write_binary_stl(p, box, box.t.size(),
@@ -178,30 +231,7 @@ TEST_F(StlLoaderTest, BinaryStlLoadsWithKnownExtents) {
     const Status sb =
         scan_to_cad::load_stl(p.string(), LengthUnit::Millimetre, bin);
     ASSERT_TRUE(sb.is_ok()) << sb.message();
-    EXPECT_EQ(bin.triangle_count(), 12u);
-    expect_extents(bin, 40.0, 25.0, 10.0);
-}
-
-// Signed volume V = (1/6) * sum_i v0 . (v1 x v2) in mm^3 (SPEC §7 step 3) of
-// the outward-oriented fixture is 40 * 25 * 10 = +10000 mm^3. A positive
-// value confirms that the loader preserves triangle winding. The sum does
-// not depend on vertex sharing. Bound: c * eps * s^3 with s = 40 mm; the
-// products of the integer coordinates are exact, so the observed residual is
-// expected to be 0.
-TEST_F(StlLoaderTest, LoadedFixtureHasPositiveSignedVolume) {
-    TriangleMesh m;
-    ASSERT_TRUE(
-        scan_to_cad::load_stl(fixture_path(), LengthUnit::Millimetre, m)
-            .is_ok());
-    double six_v = 0.0;
-    for (std::size_t i = 0; i < m.triangle_count(); ++i) {
-        const Tri& t = m.triangle(i);
-        const Eigen::Vector3d& a = m.vertex_mm(static_cast<std::size_t>(t[0]));
-        const Eigen::Vector3d& b = m.vertex_mm(static_cast<std::size_t>(t[1]));
-        const Eigen::Vector3d& c = m.vertex_mm(static_cast<std::size_t>(t[2]));
-        six_v += a.dot(b.cross(c));
-    }
-    EXPECT_NEAR(six_v / 6.0, 10000.0, kC * kEps * 40.0 * 40.0 * 40.0);
+    expect_package_box(bin);
 }
 
 TEST_F(StlLoaderTest, DeclaredUnitIsConvertedToMillimetres) {

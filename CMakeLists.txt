@@ -27,14 +27,24 @@ target_link_libraries(scan_to_cad_core INTERFACE Open3D::3rdparty_eigen3)
 
 # Open3D mesh reader: the only project code that includes Open3D headers
 # (SPEC §3.2, §6.10). Open3D include paths are not propagated to consumers.
-add_library(scan_to_cad_adapters STATIC adapters/mesh_reader.cpp)
+add_library(scan_to_cad_adapters STATIC
+    adapters/mesh_reader.cpp
+    adapters/mesh_topology.cpp)
 target_link_libraries(scan_to_cad_adapters
     PUBLIC scan_to_cad_core
     PRIVATE Open3D::Open3D)
 
+# CAD mesh welding, geometry and validation (SPEC §6.3, §7). Open3D is
+# reached only through scan_to_cad_adapters.
+add_library(scan_to_cad_cad STATIC
+    src/cad/mesh_welding.cpp
+    src/cad/mesh_geometry.cpp
+    src/cad/mesh_validation.cpp)
+target_link_libraries(scan_to_cad_cad PUBLIC scan_to_cad_core scan_to_cad_adapters)
+
 # STL loading (SPEC §6.2).
 add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp)
-target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters)
+target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters scan_to_cad_cad)
 
 # Unit tests (SPEC §15.2, §20). core_tests does not link Open3D.
 enable_testing()
@@ -47,12 +57,20 @@ add_executable(core_tests
     tests/core/test_rigid_transform.cpp
     tests/core/test_point_cloud.cpp
     tests/core/test_units.cpp
-    tests/core/test_rng.cpp
-    tests/core/test_triangle_geometry.cpp)
+    tests/core/test_rng.cpp)
 target_link_libraries(core_tests PRIVATE scan_to_cad_core GTest::gtest_main)
 
 add_test(NAME core_tests COMMAND core_tests)
 set_tests_properties(core_tests PROPERTIES LABELS unit)
+
+add_executable(cad_tests
+    tests/cad/test_mesh_welding.cpp
+    tests/cad/test_mesh_geometry.cpp
+    tests/cad/test_mesh_validation.cpp)
+target_link_libraries(cad_tests PRIVATE scan_to_cad_cad GTest::gtest_main)
+
+add_test(NAME cad_tests COMMAND cad_tests)
+set_tests_properties(cad_tests PROPERTIES LABELS unit)
 
 add_executable(io_tests tests/io/test_stl_loader.cpp)
 target_link_libraries(io_tests PRIVATE scan_to_cad_io GTest::gtest_main)

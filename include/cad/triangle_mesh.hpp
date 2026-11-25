@@ -70,6 +70,13 @@ public:
         return triangles_.size();
     }
 
+    [[nodiscard]] const std::vector<Eigen::Vector3d>& vertices_mm() const {
+        return vertices_mm_;
+    }
+    [[nodiscard]] const std::vector<Triangle>& triangles() const {
+        return triangles_;
+    }
+
     // Vertex at zero-based index i; i must be < vertex_count().
     [[nodiscard]] const Eigen::Vector3d& vertex_mm(std::size_t i) const {
         return vertices_mm_[i];
