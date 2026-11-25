@@ -13,6 +13,7 @@
 #include <string>
 
 #include <Eigen/Core>
+#include <Eigen/LU>  // Matrix3d::determinant() used in from_rotation_translation
 
 #include "core/status.hpp"
 

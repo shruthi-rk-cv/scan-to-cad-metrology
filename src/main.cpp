@@ -16,6 +16,7 @@
 #include <system_error>
 
 #include "cli/reference_surface.hpp"
+#include "cli/simulate_command.hpp"
 
 namespace {
 
@@ -76,6 +77,10 @@ int usage_error(const std::string& message) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "simulate") {
+        return scan_to_cad::run_simulate_command(argc, argv);
+    }
+
     scan_to_cad::ReferenceSurfaceConfig cfg;
     bool have_cad = false, have_unit = false, have_samples = false;
     bool have_seed = false, have_out = false;

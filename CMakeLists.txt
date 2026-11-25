@@ -98,13 +98,41 @@ set_tests_properties(cli_tests PROPERTIES LABELS unit)
 # dependency of registration, deviation, inspection or report (SPEC §3.2).
 add_library(scan_to_cad_sim STATIC
     src/sim/scan_simulator.cpp
-    src/sim/defect_injection.cpp)
+    src/sim/defect_injection.cpp
+    src/sim/transform_sampling.cpp)
 target_link_libraries(scan_to_cad_sim PUBLIC scan_to_cad_cad scan_to_cad_core)
 
 add_executable(sim_tests
     tests/sim/test_scan_simulator.cpp
-    tests/sim/test_defect_injection.cpp)
+    tests/sim/test_defect_injection.cpp
+    tests/sim/test_transform_sampling.cpp)
 target_link_libraries(sim_tests PRIVATE scan_to_cad_sim GTest::gtest_main)
 
 add_test(NAME sim_tests COMMAND sim_tests)
 set_tests_properties(sim_tests PROPERTIES LABELS unit)
+
+# Synthetic scan generation workflow, ground-truth CSV and simulation manifest
+# serialization, and the `simulate` subcommand (SPEC §6.9, §10.3). Kept apart
+# from scan_to_cad_cli so that simulator-dependent code is not linked into
+# the reference-surface workflow or any future inspection-path target
+# (SPEC §3.2, §10.4). The Open3D version comes from the package metadata.
+add_library(scan_to_cad_simulate_cli STATIC
+    src/cli/simulation_records.cpp
+    src/cli/simulate_scan.cpp
+    src/cli/simulate_command.cpp)
+target_link_libraries(scan_to_cad_simulate_cli
+    PUBLIC scan_to_cad_sim scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+target_compile_definitions(scan_to_cad_simulate_cli PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
+target_link_libraries(scan-to-cad-metrology PRIVATE scan_to_cad_simulate_cli)
+
+add_executable(simulate_cli_tests
+    tests/cli/test_simulation_records.cpp
+    tests/cli/test_simulate_command.cpp
+    tests/cli/test_simulate_scan.cpp)
+target_link_libraries(simulate_cli_tests PRIVATE scan_to_cad_simulate_cli GTest::gtest_main)
+target_compile_definitions(simulate_cli_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+
+add_test(NAME simulate_cli_tests COMMAND simulate_cli_tests)
+set_tests_properties(simulate_cli_tests PROPERTIES LABELS "unit;integration")
