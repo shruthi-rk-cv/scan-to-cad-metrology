@@ -7,10 +7,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Open3D REQUIRED)
 
-add_executable(scan-to-cad-metrology src/main.cpp)
-
-target_link_libraries(scan-to-cad-metrology PRIVATE Open3D::Open3D)
-
 # Foundational core: header-only, Eigen only (SPEC §3.2, §6.1).
 # Eigen is taken from the Open3D installation so that every project target
 # and libOpen3D use one Eigen header tree (SPEC §24 D3).
@@ -44,8 +40,16 @@ add_library(scan_to_cad_cad STATIC
 target_link_libraries(scan_to_cad_cad PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
 # STL loading (SPEC §6.2).
-add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp)
+add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp src/io/ply_writer.cpp)
 target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters scan_to_cad_cad)
+
+# CAD reference-surface workflow and the command-line executable (SPEC §6.9).
+# Open3D is reached only through scan_to_cad_adapters.
+add_library(scan_to_cad_cli STATIC src/cli/reference_surface.cpp)
+target_link_libraries(scan_to_cad_cli PUBLIC scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+
+add_executable(scan-to-cad-metrology src/main.cpp)
+target_link_libraries(scan-to-cad-metrology PRIVATE scan_to_cad_cli)
 
 # Unit tests (SPEC §15.2, §20). core_tests does not link Open3D.
 enable_testing()
@@ -74,10 +78,18 @@ target_link_libraries(cad_tests PRIVATE scan_to_cad_cad GTest::gtest_main)
 add_test(NAME cad_tests COMMAND cad_tests)
 set_tests_properties(cad_tests PROPERTIES LABELS unit)
 
-add_executable(io_tests tests/io/test_stl_loader.cpp)
+add_executable(io_tests tests/io/test_stl_loader.cpp tests/io/test_ply_writer.cpp)
 target_link_libraries(io_tests PRIVATE scan_to_cad_io GTest::gtest_main)
 target_compile_definitions(io_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
 
 add_test(NAME io_tests COMMAND io_tests)
 set_tests_properties(io_tests PROPERTIES LABELS unit)
+
+add_executable(cli_tests tests/cli/test_reference_surface.cpp)
+target_link_libraries(cli_tests PRIVATE scan_to_cad_cli GTest::gtest_main)
+target_compile_definitions(cli_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+
+add_test(NAME cli_tests COMMAND cli_tests)
+set_tests_properties(cli_tests PROPERTIES LABELS unit)
