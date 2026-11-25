@@ -96,10 +96,14 @@ set_tests_properties(cli_tests PROPERTIES LABELS unit)
 
 # Synthetic scan generation (SPEC §6.4, §10). Uses cad sampling; not a
 # dependency of registration, deviation, inspection or report (SPEC §3.2).
-add_library(scan_to_cad_sim STATIC src/sim/scan_simulator.cpp)
+add_library(scan_to_cad_sim STATIC
+    src/sim/scan_simulator.cpp
+    src/sim/defect_injection.cpp)
 target_link_libraries(scan_to_cad_sim PUBLIC scan_to_cad_cad scan_to_cad_core)
 
-add_executable(sim_tests tests/sim/test_scan_simulator.cpp)
+add_executable(sim_tests
+    tests/sim/test_scan_simulator.cpp
+    tests/sim/test_defect_injection.cpp)
 target_link_libraries(sim_tests PRIVATE scan_to_cad_sim GTest::gtest_main)
 
 add_test(NAME sim_tests COMMAND sim_tests)

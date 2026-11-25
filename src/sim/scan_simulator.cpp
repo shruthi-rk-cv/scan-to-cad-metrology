@@ -44,12 +44,20 @@ Status simulate_ideal_scan(const TriangleMesh& mesh,
             return ss;
         }
 
+        // SPEC §10.1 step 2: defects in the CAD frame, before the rigid map.
+        DefectedSurface defected;
+        const Status ds =
+            inject_defects(mesh, samples, config.defects, defected);
+        if (!ds.is_ok()) {
+            return ds;
+        }
+
         // SPEC §10.1 step 3: p_scan = T_cad_to_scan_true * p_cad.
         std::vector<Eigen::Vector3d> scan_points;
-        scan_points.reserve(samples.points.size());
-        for (std::size_t k = 0; k < samples.points.size(); ++k) {
+        scan_points.reserve(defected.defected_cad_mm.size());
+        for (std::size_t k = 0; k < defected.defected_cad_mm.size(); ++k) {
             const Eigen::Vector3d p_scan =
-                T_cad_to_scan.apply(samples.points.point_mm(k));
+                T_cad_to_scan.apply(defected.defected_cad_mm[k]);
             if (!p_scan.allFinite()) {
                 return Status::error("scan point " + std::to_string(k) +
                                      " is not finite");
@@ -63,6 +71,9 @@ Status simulate_ideal_scan(const TriangleMesh& mesh,
             return ps;
         }
 
+        // The only remaining allocation is made before any output changes.
+        std::vector<DefectSpec> defects_copy = config.defects;
+
         // Commit only after every step has succeeded.
         scan_out = std::move(scan);
         truth_out.seed = config.seed;
@@ -70,6 +81,8 @@ Status simulate_ideal_scan(const TriangleMesh& mesh,
         truth_out.T_scan_to_cad_true = config.T_scan_to_cad_true;
         truth_out.T_cad_to_scan_true = T_cad_to_scan;
         truth_out.nominal_cad = std::move(samples);
+        truth_out.defected = std::move(defected);
+        truth_out.defects = std::move(defects_copy);
         return Status::ok();
     } catch (const std::bad_alloc&) {
         return Status::error("out of memory while generating the scan");

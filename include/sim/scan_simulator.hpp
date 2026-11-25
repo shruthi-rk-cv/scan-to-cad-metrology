@@ -2,10 +2,10 @@
 #define SCAN_TO_CAD_SIM_SCAN_SIMULATOR_HPP
 
 // Synthetic scan generation with simulator-owned ground truth (SPEC §6.4,
-// §10). This header covers generation steps 1 and 3 of SPEC §10.1: surface
-// sampling in the CAD frame and the mapping into the scan frame. Defect
-// injection, visibility, noise and outliers are separate later steps and are
-// not part of this interface.
+// §10). This header covers generation steps 1 to 3 of SPEC §10.1: surface
+// sampling in the CAD frame, optional defect injection in the CAD frame
+// (sim/defect_injection.hpp) and the mapping into the scan frame. Visibility,
+// noise and outliers are not part of this interface.
 //
 // Frames and units (SPEC §2): millimetres, right-handed, column vectors.
 // T_scan_to_cad_true is the authoritative transform and maps scan
@@ -23,12 +23,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "cad/surface_sampling.hpp"
 #include "cad/triangle_mesh.hpp"
 #include "core/point_cloud.hpp"
 #include "core/rigid_transform.hpp"
 #include "core/status.hpp"
+#include "sim/defect_injection.hpp"
 
 namespace scan_to_cad {
 
@@ -36,6 +38,7 @@ struct SimulationConfig {
     std::size_t sample_count = 0;       // must be > 0
     std::uint64_t seed = 0;             // any value is valid
     RigidTransform T_scan_to_cad_true;  // default: identity
+    std::vector<DefectSpec> defects;    // empty = defect injection disabled
 };
 
 // Simulator-owned records (SPEC §10.3). Not an input to inspection.
@@ -44,10 +47,15 @@ struct SimulationGroundTruth {
     std::string rng_engine_id;          // SeededRng::engine_id()
     RigidTransform T_scan_to_cad_true;  // authoritative, as supplied
     RigidTransform T_cad_to_scan_true;  // derived: T_scan_to_cad_true.inverse()
-    // Nominal CAD-frame samples (before any defect injection): points in mm,
-    // source triangle and barycentric coordinates, index-aligned with the
-    // scan.
+    // Nominal CAD-frame samples (undisplaced): points in mm, source triangle
+    // and barycentric coordinates, index-aligned with the scan.
     SurfaceSamples nominal_cad;
+    // CAD-frame points after defect injection, injected displacements and
+    // defect ids, index-aligned with the scan. With no defects the points
+    // equal nominal_cad and every displacement is zero.
+    DefectedSurface defected;
+    // Copy of the configured defects, for a future manifest.
+    std::vector<DefectSpec> defects;
 };
 
 // Samples config.sample_count points on the CAD surface with
@@ -65,8 +73,9 @@ struct SimulationGroundTruth {
 //
 // Errors (Status; both outputs are left unchanged): zero sample count;
 // failures of sample_surface (empty mesh, zero total area, non-finite area
-// or point, unstorable count); non-finite supplied transform or inverse;
-// a non-finite scan coordinate (overflow); out of memory.
+// or point, unstorable count); failures of inject_defects; non-finite
+// supplied transform or inverse; a non-finite scan coordinate (overflow); out
+// of memory.
 [[nodiscard]] Status simulate_ideal_scan(const TriangleMesh& mesh,
                                          const SimulationConfig& config,
                                          PointCloud& scan_out,
