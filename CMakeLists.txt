@@ -39,7 +39,8 @@ target_link_libraries(scan_to_cad_adapters
 add_library(scan_to_cad_cad STATIC
     src/cad/mesh_welding.cpp
     src/cad/mesh_geometry.cpp
-    src/cad/mesh_validation.cpp)
+    src/cad/mesh_validation.cpp
+    src/cad/surface_sampling.cpp)
 target_link_libraries(scan_to_cad_cad PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
 # STL loading (SPEC §6.2).
@@ -66,7 +67,8 @@ set_tests_properties(core_tests PROPERTIES LABELS unit)
 add_executable(cad_tests
     tests/cad/test_mesh_welding.cpp
     tests/cad/test_mesh_geometry.cpp
-    tests/cad/test_mesh_validation.cpp)
+    tests/cad/test_mesh_validation.cpp
+    tests/cad/test_surface_sampling.cpp)
 target_link_libraries(cad_tests PRIVATE scan_to_cad_cad GTest::gtest_main)
 
 add_test(NAME cad_tests COMMAND cad_tests)
