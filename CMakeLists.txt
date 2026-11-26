@@ -25,7 +25,8 @@ target_link_libraries(scan_to_cad_core INTERFACE Open3D::3rdparty_eigen3)
 # (SPEC §3.2, §6.10). Open3D include paths are not propagated to consumers.
 add_library(scan_to_cad_adapters STATIC
     adapters/mesh_reader.cpp
-    adapters/mesh_topology.cpp)
+    adapters/mesh_topology.cpp
+    adapters/nearest_neighbor_index.cpp)
 target_link_libraries(scan_to_cad_adapters
     PUBLIC scan_to_cad_core
     PRIVATE Open3D::Open3D)
@@ -137,12 +138,19 @@ target_compile_definitions(simulate_cli_tests PRIVATE
 add_test(NAME simulate_cli_tests COMMAND simulate_cli_tests)
 set_tests_properties(simulate_cli_tests PROPERTIES LABELS "unit;integration")
 
-# Rigid estimation for registration (SPEC §6.5, §8.3). Depends only on core
-# and Eigen; no Open3D and no sim dependency (SPEC §3.2, §10.4).
-add_library(scan_to_cad_registration STATIC src/registration/kabsch.cpp)
-target_link_libraries(scan_to_cad_registration PUBLIC scan_to_cad_core)
+# Registration: Kabsch/SVD rigid estimation and nearest-neighbour
+# correspondences (SPEC §6.5, §8.2, §8.3). Open3D is reached only through
+# scan_to_cad_adapters (KD-tree wrapper); no sim dependency (SPEC §3.2, §10.4).
+add_library(scan_to_cad_registration STATIC
+    src/registration/kabsch.cpp
+    src/registration/correspondences.cpp)
+target_link_libraries(scan_to_cad_registration
+    PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
-add_executable(registration_tests tests/registration/test_kabsch.cpp)
+add_executable(registration_tests
+    tests/registration/test_kabsch.cpp
+    tests/registration/test_nearest_neighbor_index.cpp
+    tests/registration/test_correspondences.cpp)
 target_link_libraries(registration_tests PRIVATE scan_to_cad_registration GTest::gtest_main)
 
 add_test(NAME registration_tests COMMAND registration_tests)
