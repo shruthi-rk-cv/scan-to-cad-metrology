@@ -26,7 +26,8 @@ target_link_libraries(scan_to_cad_core INTERFACE Open3D::3rdparty_eigen3)
 add_library(scan_to_cad_adapters STATIC
     adapters/mesh_reader.cpp
     adapters/mesh_topology.cpp
-    adapters/nearest_neighbor_index.cpp)
+    adapters/nearest_neighbor_index.cpp
+    adapters/point_cloud_features.cpp)
 target_link_libraries(scan_to_cad_adapters
     PUBLIC scan_to_cad_core
     PRIVATE Open3D::Open3D)
@@ -144,7 +145,8 @@ set_tests_properties(simulate_cli_tests PROPERTIES LABELS "unit;integration")
 add_library(scan_to_cad_registration STATIC
     src/registration/kabsch.cpp
     src/registration/correspondences.cpp
-    src/registration/icp_eigen.cpp)
+    src/registration/icp_eigen.cpp
+    src/registration/preprocessing.cpp)
 target_link_libraries(scan_to_cad_registration
     PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
@@ -152,8 +154,14 @@ add_executable(registration_tests
     tests/registration/test_kabsch.cpp
     tests/registration/test_nearest_neighbor_index.cpp
     tests/registration/test_correspondences.cpp
-    tests/registration/test_icp_eigen.cpp)
-target_link_libraries(registration_tests PRIVATE scan_to_cad_registration GTest::gtest_main)
+    tests/registration/test_icp_eigen.cpp
+    tests/registration/test_preprocessing.cpp)
+# The preprocessing tests also sample the CAD fixture (cad, io); test code may
+# depend on any module (SPEC §3.2).
+target_link_libraries(registration_tests PRIVATE
+    scan_to_cad_registration scan_to_cad_io scan_to_cad_cad GTest::gtest_main)
+target_compile_definitions(registration_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
 
 add_test(NAME registration_tests COMMAND registration_tests)
 set_tests_properties(registration_tests PROPERTIES LABELS unit)
