@@ -27,7 +27,8 @@ add_library(scan_to_cad_adapters STATIC
     adapters/mesh_reader.cpp
     adapters/mesh_topology.cpp
     adapters/nearest_neighbor_index.cpp
-    adapters/point_cloud_features.cpp)
+    adapters/point_cloud_features.cpp
+    adapters/global_registration.cpp)
 target_link_libraries(scan_to_cad_adapters
     PUBLIC scan_to_cad_core
     PRIVATE Open3D::Open3D)
@@ -146,7 +147,8 @@ add_library(scan_to_cad_registration STATIC
     src/registration/kabsch.cpp
     src/registration/correspondences.cpp
     src/registration/icp_eigen.cpp
-    src/registration/preprocessing.cpp)
+    src/registration/preprocessing.cpp
+    src/registration/ransac_global.cpp)
 target_link_libraries(scan_to_cad_registration
     PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
@@ -155,7 +157,8 @@ add_executable(registration_tests
     tests/registration/test_nearest_neighbor_index.cpp
     tests/registration/test_correspondences.cpp
     tests/registration/test_icp_eigen.cpp
-    tests/registration/test_preprocessing.cpp)
+    tests/registration/test_preprocessing.cpp
+    tests/registration/test_ransac_global.cpp)
 # The preprocessing tests also sample the CAD fixture (cad, io); test code may
 # depend on any module (SPEC §3.2).
 target_link_libraries(registration_tests PRIVATE
@@ -164,7 +167,11 @@ target_compile_definitions(registration_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
 
 add_test(NAME registration_tests COMMAND registration_tests)
-set_tests_properties(registration_tests PROPERTIES LABELS unit)
+# OMP_NUM_THREADS=1 gives single-thread Open3D execution for this test run
+# only (SPEC §14, §24 D10); production thread settings are not changed.
+set_tests_properties(registration_tests PROPERTIES
+    LABELS unit
+    ENVIRONMENT "OMP_NUM_THREADS=1")
 
 # ICP convergence/summary serializers (SPEC §8.2, §14, §17): core and the ICP
 # header types only; no sim, no ground truth (SPEC §3.2, §10.4).
