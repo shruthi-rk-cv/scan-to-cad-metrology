@@ -28,7 +28,8 @@ add_library(scan_to_cad_adapters STATIC
     adapters/mesh_topology.cpp
     adapters/nearest_neighbor_index.cpp
     adapters/point_cloud_features.cpp
-    adapters/global_registration.cpp)
+    adapters/global_registration.cpp
+    adapters/local_registration.cpp)
 target_link_libraries(scan_to_cad_adapters
     PUBLIC scan_to_cad_core
     PRIVATE Open3D::Open3D)
@@ -148,7 +149,8 @@ add_library(scan_to_cad_registration STATIC
     src/registration/correspondences.cpp
     src/registration/icp_eigen.cpp
     src/registration/preprocessing.cpp
-    src/registration/ransac_global.cpp)
+    src/registration/ransac_global.cpp
+    src/registration/icp_open3d.cpp)
 target_link_libraries(scan_to_cad_registration
     PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
@@ -158,7 +160,8 @@ add_executable(registration_tests
     tests/registration/test_correspondences.cpp
     tests/registration/test_icp_eigen.cpp
     tests/registration/test_preprocessing.cpp
-    tests/registration/test_ransac_global.cpp)
+    tests/registration/test_ransac_global.cpp
+    tests/registration/test_icp_open3d.cpp)
 # The preprocessing tests also sample the CAD fixture (cad, io); test code may
 # depend on any module (SPEC §3.2).
 target_link_libraries(registration_tests PRIVATE
