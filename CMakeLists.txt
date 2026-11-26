@@ -143,14 +143,16 @@ set_tests_properties(simulate_cli_tests PROPERTIES LABELS "unit;integration")
 # scan_to_cad_adapters (KD-tree wrapper); no sim dependency (SPEC §3.2, §10.4).
 add_library(scan_to_cad_registration STATIC
     src/registration/kabsch.cpp
-    src/registration/correspondences.cpp)
+    src/registration/correspondences.cpp
+    src/registration/icp_eigen.cpp)
 target_link_libraries(scan_to_cad_registration
     PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
 add_executable(registration_tests
     tests/registration/test_kabsch.cpp
     tests/registration/test_nearest_neighbor_index.cpp
-    tests/registration/test_correspondences.cpp)
+    tests/registration/test_correspondences.cpp
+    tests/registration/test_icp_eigen.cpp)
 target_link_libraries(registration_tests PRIVATE scan_to_cad_registration GTest::gtest_main)
 
 add_test(NAME registration_tests COMMAND registration_tests)
