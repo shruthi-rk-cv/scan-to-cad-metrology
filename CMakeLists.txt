@@ -157,3 +157,36 @@ target_link_libraries(registration_tests PRIVATE scan_to_cad_registration GTest:
 
 add_test(NAME registration_tests COMMAND registration_tests)
 set_tests_properties(registration_tests PROPERTIES LABELS unit)
+
+# ICP convergence/summary serializers (SPEC §8.2, §14, §17): core and the ICP
+# header types only; no sim, no ground truth (SPEC §3.2, §10.4).
+add_library(scan_to_cad_validation_export STATIC src/validation/icp_export.cpp)
+target_link_libraries(scan_to_cad_validation_export
+    PUBLIC scan_to_cad_core)
+
+# Registration demonstration harness and independent evaluation. Validation
+# code: it may depend on sim and ground truth (SPEC §10.4); the estimator it
+# calls receives none of it. Nothing in the inspection path links this library.
+add_library(scan_to_cad_registration_demo STATIC src/validation/registration_demo.cpp)
+target_link_libraries(scan_to_cad_registration_demo
+    PUBLIC scan_to_cad_validation_export scan_to_cad_registration scan_to_cad_sim
+           scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+
+add_executable(registration_demo apps/registration_demo.cpp)
+target_link_libraries(registration_demo PRIVATE scan_to_cad_registration_demo)
+
+add_executable(validation_tests tests/validation/test_icp_export.cpp)
+target_link_libraries(validation_tests PRIVATE scan_to_cad_validation_export GTest::gtest_main)
+
+add_test(NAME validation_tests COMMAND validation_tests)
+set_tests_properties(validation_tests PROPERTIES LABELS unit)
+
+add_executable(registration_demo_tests tests/validation/test_registration_demo.cpp)
+target_link_libraries(registration_demo_tests PRIVATE
+    scan_to_cad_registration_demo GTest::gtest_main)
+target_compile_definitions(registration_demo_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_test(NAME registration_demo_tests COMMAND registration_demo_tests)
+set_tests_properties(registration_demo_tests PROPERTIES LABELS "unit;integration")
