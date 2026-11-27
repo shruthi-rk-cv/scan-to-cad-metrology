@@ -92,8 +92,28 @@ PointCheck point_fail(PreprocessingOutcome outcome, std::size_t index,
     return c;
 }
 
-// Support criteria of SPEC §8.3 applied to the neighbourhood covariance
-// (documented in preprocessing.hpp). support must be non-empty.
+// Support criteria of SPEC §8.3 applied to one neighbourhood covariance
+// (documented in preprocessing.hpp).
+enum class SupportClass { Supported, NonFinite, TooFewNeighbours, Coincident, Collinear };
+
+SupportClass classify_support(const NormalNeighborhood& s,
+                              double rank_relative_tolerance,
+                              double rank_absolute_tolerance,
+                              double normal_radius) {
+    if (!s.covariance_eigenvalues_mm2.allFinite()) return SupportClass::NonFinite;
+    if (s.neighbor_count < 3) return SupportClass::TooFewNeighbours;
+    const double sigma2 =
+        std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[1]));
+    const double sigma3 =
+        std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[2]));
+    if (sigma3 <= rank_absolute_tolerance * normal_radius) {
+        return SupportClass::Coincident;
+    }
+    if (sigma2 <= rank_relative_tolerance * sigma3) return SupportClass::Collinear;
+    return SupportClass::Supported;
+}
+
+// support must be non-empty.
 PointCheck check_support(const std::vector<NormalNeighborhood>& support,
                          double rank_relative_tolerance,
                          double rank_absolute_tolerance, double normal_radius) {
@@ -107,26 +127,27 @@ PointCheck check_support(const std::vector<NormalNeighborhood>& support,
             std::max(result.max_neighbor_count, s.neighbor_count);
     }
     for (std::size_t i = 0; i < support.size(); ++i) {
-        const NormalNeighborhood& s = support[i];
         PointCheck bad;
-        if (!s.covariance_eigenvalues_mm2.allFinite()) {
-            bad = point_fail(PreprocessingOutcome::NonFinite, i,
-                             "non-finite neighbourhood eigenvalue at point ");
-        } else if (s.neighbor_count < 3) {
-            bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
-                             "fewer than 3 neighbours at point ");
-        } else {
-            const double sigma2 =
-                std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[1]));
-            const double sigma3 =
-                std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[2]));
-            if (sigma3 <= rank_absolute_tolerance * normal_radius) {
+        switch (classify_support(support[i], rank_relative_tolerance,
+                                 rank_absolute_tolerance, normal_radius)) {
+            case SupportClass::Supported:
+                break;
+            case SupportClass::NonFinite:
+                bad = point_fail(PreprocessingOutcome::NonFinite, i,
+                                 "non-finite neighbourhood eigenvalue at point ");
+                break;
+            case SupportClass::TooFewNeighbours:
+                bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
+                                 "fewer than 3 neighbours at point ");
+                break;
+            case SupportClass::Coincident:
                 bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
                                  "coincident neighbourhood at point ");
-            } else if (sigma2 <= rank_relative_tolerance * sigma3) {
+                break;
+            case SupportClass::Collinear:
                 bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
                                  "collinear neighbourhood at point ");
-            }
+                break;
         }
         if (bad.outcome != PreprocessingOutcome::Success) {
             bad.min_neighbor_count = result.min_neighbor_count;
@@ -192,6 +213,14 @@ Status run(const PointCloud& input_mm, const PreprocessingParameters& params,
     if (params.min_downsampled_points < 3) {
         return fail(diagnostics, PreprocessingOutcome::InvalidParameters,
                     "min_downsampled_points must be at least 3");
+    }
+    if (params.max_unsupported_exclusion_fraction &&
+        (!std::isfinite(*params.max_unsupported_exclusion_fraction) ||
+         *params.max_unsupported_exclusion_fraction < 0.0 ||
+         *params.max_unsupported_exclusion_fraction >= 1.0)) {
+        return fail(diagnostics, PreprocessingOutcome::InvalidParameters,
+                    "max_unsupported_exclusion_fraction must be finite and in "
+                    "[0, 1)");
     }
     if (!std::isfinite(params.rank_relative_tolerance) ||
         params.rank_relative_tolerance < 0.0 ||
@@ -261,12 +290,74 @@ Status run(const PointCloud& input_mm, const PreprocessingParameters& params,
         return fail(diagnostics, map_adapter_outcome(backend), st.message());
     }
     std::sort(down.begin(), down.end(), lexicographic_less);
-    const std::size_t n = down.size();
+    std::size_t n = down.size();  // becomes the working-cloud size after step 3b
     diagnostics.downsampled_point_count = n;
     if (n < params.min_downsampled_points) {
         return fail(diagnostics, PreprocessingOutcome::InsufficientGeometry,
                     "too few downsampled points");
     }
+
+    // 3b. Optional registration-only exclusion of unsupported points
+    //     (preprocessing.hpp, "Unsupported-point exclusion"). Each pass
+    //     evaluates every point against the same retained cloud and removes
+    //     all unsupported points simultaneously, so the result does not depend
+    //     on evaluation order. Every non-terminal pass removes at least one
+    //     point, so the loop is bounded by the downsampled count.
+    diagnostics.retained_point_count = n;
+    if (params.max_unsupported_exclusion_fraction) {
+        const double cap = *params.max_unsupported_exclusion_fraction;
+        const std::size_t original = n;
+        const double rn = normal_radius;
+        for (;;) {
+            std::vector<Eigen::Vector3d> pass_normals;
+            std::vector<NormalNeighborhood> pass_support;
+            st = estimate_normals_with_support(
+                down, rn, static_cast<int>(params.normal_max_nn), pass_normals,
+                pass_support, backend);
+            if (!st.is_ok()) {
+                return fail(diagnostics, map_adapter_outcome(backend), st.message());
+            }
+            if (pass_support.size() != down.size()) {
+                return fail(diagnostics, PreprocessingOutcome::BackendFailure,
+                            "backend returned a wrong support count");
+            }
+            std::vector<bool> drop(down.size(), false);
+            std::size_t n_drop = 0;
+            for (std::size_t i = 0; i < pass_support.size(); ++i) {
+                const SupportClass c = classify_support(
+                    pass_support[i], params.rank_relative_tolerance,
+                    params.rank_absolute_tolerance, rn);
+                if (c == SupportClass::TooFewNeighbours ||
+                    c == SupportClass::Coincident || c == SupportClass::Collinear) {
+                    drop[i] = true;
+                    ++n_drop;
+                }
+            }
+            if (n_drop == 0) break;  // the strict check below verifies the rest
+            const std::size_t excluded = diagnostics.excluded_unsupported_count + n_drop;
+            diagnostics.excluded_unsupported_count = excluded;
+            diagnostics.unsupported_exclusion_fraction =
+                static_cast<double>(excluded) / static_cast<double>(original);
+            ++diagnostics.exclusion_passes;
+            diagnostics.retained_point_count = original - excluded;
+            // Boundary: a fraction equal to the cap is permitted.
+            if (diagnostics.unsupported_exclusion_fraction > cap) {
+                return fail(diagnostics, PreprocessingOutcome::InsufficientGeometry,
+                            "unsupported-point exclusion exceeds the configured cap");
+            }
+            if (diagnostics.retained_point_count < params.min_downsampled_points) {
+                return fail(diagnostics, PreprocessingOutcome::InsufficientGeometry,
+                            "too few points remain after unsupported-point exclusion");
+            }
+            std::vector<Eigen::Vector3d> kept;
+            kept.reserve(diagnostics.retained_point_count);
+            for (std::size_t i = 0; i < down.size(); ++i) {
+                if (!drop[i]) kept.push_back(down[i]);
+            }
+            down = std::move(kept);  // order (lexicographic) is preserved
+        }
+    }
+    n = down.size();
 
     // 4. Normals and neighbourhood support.
     std::vector<Eigen::Vector3d> normals;

@@ -8,11 +8,14 @@
 #include <climits>
 #include <cmath>
 #include <exception>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <open3d/geometry/PointCloud.h>
 #include <open3d/pipelines/registration/Registration.h>
+#include <open3d/pipelines/registration/RobustKernel.h>
 #include <open3d/pipelines/registration/TransformationEstimation.h>
 #include <open3d/utility/Parallel.h>
 
@@ -53,6 +56,8 @@ bool check_points(const std::vector<Eigen::Vector3d>& points,
 }
 
 }  // namespace
+
+int configured_backend_max_threads() { return open3d::utility::EstimateMaxThreads(); }
 
 Status run_icp_single_step(
     const std::vector<Eigen::Vector3d>& source_in_target_frame_mm,

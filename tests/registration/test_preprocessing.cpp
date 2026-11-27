@@ -1383,4 +1383,153 @@ TEST(PreprocessingLPrismExperiment, GeometricVersusRandomDescriptorDistance) {
     EXPECT_GT(geo_d.size(), 0u);
 }
 
+// ---------------------------------------------------------------------------
+// Unsupported-point exclusion (SPEC §8.1, preprocessing.hpp). Fixture: the 9 x 9
+// planar lattice (h = 2 mm, voxel 1 mm, normal radius 3 mm) with isolated
+// points in distinct voxels. Downsampling is the identity partition because
+// every pairwise distance is >= 2 mm >= sqrt(3) * 1 mm, so counts are exact
+// at the voxel-cloud level. The 3-point chain used for cascading support loss
+// (Q-A-B, spacing 2.5 mm, bent so that no neighbourhood is collinear) sits
+// 100 mm from the lattice.
+// ---------------------------------------------------------------------------
+
+Points lattice_with(const Points& extra) {
+    Points pts = make_plane_lattice(4, 2.0);  // 81 points
+    pts.insert(pts.end(), extra.begin(), extra.end());
+    return pts;
+}
+
+const Points kIsolated = {Vector3d(500, 500, 500), Vector3d(-500, 500, 500),
+                          Vector3d(500, -500, 500)};
+const Points kChain = {Vector3d(100.0, 0.0, 0.0), Vector3d(102.5, 0.0, 0.0),
+                       Vector3d(104.0, 2.0, 0.0)};
+
+PreprocessingParameters exclusion_params(double cap) {
+    PreprocessingParameters p = lattice_params();
+    p.max_unsupported_exclusion_fraction = cap;
+    return p;
+}
+
+TEST(PreprocessingExclusion, StrictPolicyIsUnchangedByDefault) {
+    const PreprocessingParameters p = lattice_params();
+    EXPECT_FALSE(p.max_unsupported_exclusion_fraction.has_value());
+    PrepResult r = expect_failure(make_cloud(lattice_with(kIsolated)), p,
+                                  PreprocessingOutcome::InsufficientGeometry,
+                                  "strict policy with isolated points");
+    EXPECT_EQ(r.diag.downsampled_point_count, 84u);
+    EXPECT_EQ(r.diag.excluded_unsupported_count, 0u);
+    EXPECT_EQ(r.diag.exclusion_passes, 0u);
+}
+
+TEST(PreprocessingExclusion, IsolatedPointsAreExcludedAndRetainedCloudIsStrictlySupported) {
+    PrepResult r = prepare(lattice_with(kIsolated), exclusion_params(0.10));
+    ASSERT_TRUE(r.status.is_ok()) << r.status.message();
+    const PreprocessingDiagnostics& d = r.diag;
+    EXPECT_EQ(d.input_point_count, 84u);
+    EXPECT_EQ(d.downsampled_point_count, 84u);  // before exclusion
+    EXPECT_EQ(d.excluded_unsupported_count, 3u);
+    EXPECT_EQ(d.retained_point_count, 81u);
+    EXPECT_EQ(d.downsampled_point_count,
+              d.excluded_unsupported_count + d.retained_point_count);
+    EXPECT_DOUBLE_EQ(d.unsupported_exclusion_fraction, 3.0 / 84.0);
+    EXPECT_EQ(d.exclusion_passes, 1u);
+    // The unchanged strict check ran on the retained cloud.
+    EXPECT_GE(d.min_neighbor_count, 3u);
+    ASSERT_EQ(r.out.points_mm.size(), 81u);
+    ASSERT_EQ(r.out.normals.size(), 81u);
+    ASSERT_EQ(r.out.fpfh.cols(), 81);
+    for (std::size_t i = 0; i < r.out.points_mm.size(); ++i) {
+        EXPECT_LT(r.out.points_mm.point_mm(i).norm(), 20.0);  // lattice points only
+        EXPECT_LE(std::abs(r.out.normals[i].norm() - 1.0), kUnitNormTolerance + 4 * kEps);
+    }
+    // The lattice, once excluded points are gone, is the same cloud as a run
+    // without them (identity partition, same retained points and order).
+    PrepResult clean = prepare(make_plane_lattice(4, 2.0), lattice_params());
+    ASSERT_TRUE(clean.status.is_ok());
+    ASSERT_EQ(clean.out.points_mm.size(), r.out.points_mm.size());
+    for (std::size_t i = 0; i < clean.out.points_mm.size(); ++i) {
+        EXPECT_EQ(clean.out.points_mm.point_mm(i), r.out.points_mm.point_mm(i));
+    }
+    // Deterministic: repeating the call gives identical diagnostics and cloud.
+    PrepResult again = prepare(lattice_with(kIsolated), exclusion_params(0.10));
+    ASSERT_TRUE(again.status.is_ok());
+    EXPECT_EQ(again.diag.excluded_unsupported_count, d.excluded_unsupported_count);
+    EXPECT_EQ(again.diag.exclusion_passes, d.exclusion_passes);
+    for (std::size_t i = 0; i < again.out.points_mm.size(); ++i) {
+        EXPECT_EQ(again.out.points_mm.point_mm(i), r.out.points_mm.point_mm(i));
+    }
+}
+
+TEST(PreprocessingExclusion, CleanCloudIsUnchangedWhenExclusionIsEnabled) {
+    PrepResult strict = prepare(make_plane_lattice(4, 2.0), lattice_params());
+    PrepResult excl = prepare(make_plane_lattice(4, 2.0), exclusion_params(0.10));
+    ASSERT_TRUE(strict.status.is_ok());
+    ASSERT_TRUE(excl.status.is_ok());
+    EXPECT_EQ(excl.diag.excluded_unsupported_count, 0u);
+    EXPECT_EQ(excl.diag.exclusion_passes, 0u);
+    EXPECT_EQ(excl.diag.retained_point_count, 81u);
+    ASSERT_EQ(strict.out.points_mm.size(), excl.out.points_mm.size());
+    for (std::size_t i = 0; i < strict.out.points_mm.size(); ++i) {
+        EXPECT_EQ(strict.out.points_mm.point_mm(i), excl.out.points_mm.point_mm(i));
+        EXPECT_EQ(strict.out.normals[i], excl.out.normals[i]);
+    }
+    EXPECT_TRUE(strict.out.fpfh == excl.out.fpfh);
+}
+
+TEST(PreprocessingExclusion, SupportLossCascadesAcrossSimultaneousPasses) {
+    // Pass 1 evaluates all points on the same cloud: Q and B (2 neighbours
+    // each including themselves) are removed together while A (3 neighbours)
+    // survives. Pass 2 then finds A with one neighbour and removes it.
+    PrepResult r = prepare(lattice_with(kChain), exclusion_params(0.10));
+    ASSERT_TRUE(r.status.is_ok()) << r.status.message();
+    EXPECT_EQ(r.diag.downsampled_point_count, 84u);
+    EXPECT_EQ(r.diag.excluded_unsupported_count, 3u);
+    EXPECT_EQ(r.diag.exclusion_passes, 2u);
+    EXPECT_EQ(r.diag.retained_point_count, 81u);
+    for (std::size_t i = 0; i < r.out.points_mm.size(); ++i) {
+        EXPECT_LT(r.out.points_mm.point_mm(i).x(), 20.0);
+    }
+}
+
+TEST(PreprocessingExclusion, CapBoundaryAndMinimumGeometryAreEnforced) {
+    const Points input = lattice_with(kIsolated);
+    const double exact = 3.0 / 84.0;
+    // Equality with the cap is permitted.
+    EXPECT_TRUE(prepare(input, exclusion_params(exact)).status.is_ok());
+    // One ulp below the exact fraction is exceeded.
+    const double below = std::nextafter(exact, 0.0);
+    PrepResult over = expect_failure(make_cloud(input), exclusion_params(below),
+                                     PreprocessingOutcome::InsufficientGeometry,
+                                     "cap exceeded");
+    EXPECT_EQ(over.diag.excluded_unsupported_count, 3u);
+    EXPECT_EQ(over.diag.downsampled_point_count, 84u);
+    // A zero cap is valid: it permits no exclusion.
+    EXPECT_TRUE(prepare(make_plane_lattice(4, 2.0), exclusion_params(0.0)).status.is_ok());
+    expect_failure(make_cloud(input), exclusion_params(0.0),
+                   PreprocessingOutcome::InsufficientGeometry, "zero cap");
+    // Minimum geometry after exclusion: 81 retained < 82 required.
+    PreprocessingParameters p = exclusion_params(0.5);
+    p.min_downsampled_points = 82;
+    expect_failure(make_cloud(input), p, PreprocessingOutcome::InsufficientGeometry,
+                   "too few points retained");
+}
+
+TEST(PreprocessingExclusion, InvalidCapIsRejected) {
+    const PointCloud cloud = make_cloud(make_plane_lattice(4, 2.0));
+    for (double cap : {-0.1, 1.0, 1.5, kNaN, kInf, -kInf}) {
+        expect_failure(cloud, exclusion_params(cap), PreprocessingOutcome::InvalidParameters,
+                       "cap " + std::to_string(cap));
+    }
+}
+
+TEST(PreprocessingExclusion, InputCloudIsNeverModified) {
+    const Points input = lattice_with(kIsolated);
+    const PointCloud cloud = make_cloud(input);
+    RegistrationCloud out;
+    PreprocessingDiagnostics diag;
+    ASSERT_TRUE(prepare_registration_cloud(cloud, exclusion_params(0.10), out, diag).is_ok());
+    ASSERT_EQ(cloud.size(), input.size());
+    for (std::size_t i = 0; i < input.size(); ++i) EXPECT_EQ(cloud.point_mm(i), input[i]);
+}
+
 }  // namespace

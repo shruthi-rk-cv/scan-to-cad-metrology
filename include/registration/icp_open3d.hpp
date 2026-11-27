@@ -150,6 +150,12 @@
 // comparable silent path: the backend update is a closed-form SVD, and an empty
 // pair set is excluded by the project's minimum-correspondence check.
 //
+// Backend parameterisation: the backend solves J^T J x_b = -J^T r with
+// rows [p x n ; n] (rotation about the ORIGIN, radians) and applies
+// Rz(x_b2) Ry(x_b1) Rx(x_b0) with translation x_b[3..5] (finite rotation).
+// The project's first-order step is related by theta = x[0..2]/s and
+// t_b = t - theta x c; the finite rotation differs at second order in theta.
+//
 // Output contract
 // ---------------
 // `out` is modified only on IcpOutcome::Success. `diagnostics` is fully reset at
@@ -254,6 +260,14 @@ struct Open3dIterationDetail {
     // Meaningful for the stationarity check only (identity update).
     bool pair_count_matches = false;
     bool stationarity_check_applied = false;
+    // Diagnostic only (does not influence the run): the validated backend
+    // update Delta_k (4x4, mm) and the number of identity changes of the
+    // project-side accepted pairs relative to the previous update's pre-update
+    // pairs (symmetric difference of (source_index, target_index); empty for
+    // the first update).
+    bool delta_recorded = false;
+    Eigen::Matrix4d backend_delta = Eigen::Matrix4d::Identity();
+    std::optional<std::size_t> pair_identity_changes;
 };
 
 struct Open3dIcpDiagnostics {

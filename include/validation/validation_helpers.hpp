@@ -11,6 +11,7 @@
 //    keeps the 1.5 mm coarse RMSE bound; 'B' is the exploratory 3.0 mm
 //    configuration, equal to the coarse evaluation distance and therefore
 //    non-restrictive by construction.
+//  * make_frozen_auto_parameters: the selected (frozen) configuration.
 //  * rotation_error_rad, displacement: pose-difference measures between two
 //    rigid transforms.
 //  * auto_component_outcome_name: outcome name of the failing component.
@@ -32,6 +33,19 @@ namespace scan_to_cad::validation {
 [[nodiscard]] registration::AutoRegistrationParameters make_baseline_auto_parameters(
     char coarse_configuration, registration::LocalRefinementMethod method,
     std::uint32_t ransac_seed, double kabsch_scale_mm);
+
+// The frozen registration configuration: FPFH + RANSAC global registration at a
+// 3 mm voxel (7.5 mm normal and 15 mm FPFH radius), coarse configuration A
+// (1.5 mm coarse RMSE bound), scan-only unsupported-voxel exclusion with a cap
+// of 0.10, and local refinement with a 6 mm correspondence distance. For
+// EigenTrimmedPointToPoint (the selected method) the retained fraction is 0.90,
+// the minimum number of retained correspondences 20 and the RMSE-increase
+// tolerance 0.15 mm. All other values are those of make_baseline_auto_parameters.
+// The other methods use the identical global stage and correspondence
+// distance, so that comparisons are made on matched configurations.
+[[nodiscard]] registration::AutoRegistrationParameters make_frozen_auto_parameters(
+    registration::LocalRefinementMethod method, std::uint32_t ransac_seed,
+    double kabsch_scale_mm);
 
 // Outcome name of the failing component ("Success" when none failed).
 [[nodiscard]] std::string auto_component_outcome_name(

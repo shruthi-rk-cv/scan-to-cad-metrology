@@ -52,12 +52,21 @@ struct RunContext {
     std::string set_name = "custom";        // recorded in the manifest
 };
 
-// Runs one (case, method, configuration) on an already generated case.
+// Runs one (case, method) with the frozen configuration on an already generated
+// case.
 // Registration failures are recorded, not returned. An error Status means a
 // harness failure (for example a non-finite metric).
 [[nodiscard]] Status run_single(const FixtureGeometry& fixture, const GeneratedCase& generated,
                                 const CaseSpec& spec, const RunSpec& run, const RunContext& ctx,
                                 RunRecord& record);
+
+// As run_single with explicit registration parameters (used by tests that need
+// an unsatisfiable gate); run_single uses make_frozen_auto_parameters.
+[[nodiscard]] Status run_single_with(const FixtureGeometry& fixture,
+                                     const GeneratedCase& generated, const CaseSpec& spec,
+                                     const RunSpec& run,
+                                     const registration::AutoRegistrationParameters& params,
+                                     const RunContext& ctx, RunRecord& record);
 
 // Runs every run of the plan, generating each case once. `out_root` may be
 // empty (nothing is written); otherwise it must not exist and receives

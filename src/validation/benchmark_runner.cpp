@@ -12,11 +12,16 @@
 
 #include <Eigen/Geometry>
 
+#include "adapters/local_registration.hpp"
 #include "registration/auto_registration.hpp"
 #include "registration/icp_open3d.hpp"
 #include "registration/preprocessing.hpp"
 #include "validation/icp_export.hpp"
 #include "validation/validation_helpers.hpp"
+
+#ifndef SCAN_TO_CAD_OPEN3D_VERSION
+#error "SCAN_TO_CAD_OPEN3D_VERSION must be defined by the build (SPEC §14)"
+#endif
 
 namespace scan_to_cad::validation {
 
@@ -45,28 +50,18 @@ std::string omp_threads_env() {
     return v ? v : "unset";
 }
 
+// Identifier of the one registration configuration of every run.
+const char* kConfigId = "frozen";
+
 std::string run_id_of(const CaseSpec& c, const RunSpec& r) {
     return c.case_id + "/" + std::string(1, r.coarse_config) + "/" +
-           registration::local_refinement_method_name(r.method) + "/" + r.variant.config_id;
+           registration::local_refinement_method_name(r.method) + "/" + kConfigId;
 }
 
 AutoRegistrationParameters build_parameters(const CaseSpec& c, const RunSpec& r,
                                             double kabsch_scale_mm) {
     const bool a = c.protocol == BenchmarkProtocol::LocalOptimizer;
-    AutoRegistrationParameters p = make_baseline_auto_parameters(
-        a ? 'A' : r.coarse_config, r.method, a ? 0u : c.seeds.ransac, kabsch_scale_mm);
-    if (r.variant.correspondence_distance_mm) {
-        p.icp.correspondence.max_distance_mm = *r.variant.correspondence_distance_mm;
-    }
-    if (r.variant.icp_max_inlier_rmse_mm) p.icp.max_inlier_rmse_mm = *r.variant.icp_max_inlier_rmse_mm;
-    if (r.variant.point_to_plane_rmse_increase_tolerance_mm &&
-        r.method == LocalRefinementMethod::Open3dPointToPlane) {
-        p.icp.rmse_increase_tolerance_mm = *r.variant.point_to_plane_rmse_increase_tolerance_mm;
-    }
-    if (r.variant.coarse_max_inlier_rmse_mm && !a) {
-        p.global.max_inlier_rmse_mm = *r.variant.coarse_max_inlier_rmse_mm;
-    }
-    return p;
+    return make_frozen_auto_parameters(r.method, a ? 0u : c.seeds.ransac, kabsch_scale_mm);
 }
 
 std::optional<double> max_rmse_increase(const registration::IcpDiagnostics& d) {
@@ -93,10 +88,15 @@ void describe_case(RunRecord& rec, const FixtureGeometry& fx, const GeneratedCas
     rec.set_text("condition_id", cs.condition_id);
     rec.set_count("replicate", cs.replicate);
     rec.set_text("method", registration::local_refinement_method_name(rs.method));
-    rec.set_text("config_id", rs.variant.config_id);
+    rec.set_text("config_id", kConfigId);
     if (rs.coarse_config != '-') rec.set_text("coarse_config", std::string(1, rs.coarse_config));
     rec.set_text("code_revision", ctx.code_revision);
     rec.set_text("omp_num_threads_env", omp_threads_env());
+    // Configured upper limit of the Open3D backend, recorded for every run of
+    // either protocol, including runs rejected before local refinement. It is
+    // not a measurement of the worker threads that executed work.
+    rec.set_count("backend_max_threads",
+                  static_cast<std::uint64_t>(std::max(0, scan_to_cad::configured_backend_max_threads())));
 
     rec.set_count("cad_seed", cs.seeds.cad);
     rec.set_count("scan_seed", cs.seeds.scan);
@@ -112,6 +112,11 @@ void describe_case(RunRecord& rec, const FixtureGeometry& fx, const GeneratedCas
     rec.set_real("icp_max_inlier_rmse_mm", params.icp.max_inlier_rmse_mm);
     rec.set_real("icp_rmse_increase_tolerance_mm", params.icp.rmse_increase_tolerance_mm);
     rec.set_real("kabsch_scale_mm", t.kabsch_scale_mm);
+    if (params.trimmed) {
+        rec.set_real("robust_retained_fraction_requested", params.trimmed->retained_fraction);
+        rec.set_count("robust_min_retained_correspondences",
+                      params.trimmed->min_retained_correspondences);
+    }
     if (cs.protocol == BenchmarkProtocol::AutomaticPipeline) {
         rec.set_real("coarse_max_inlier_rmse_mm", params.global.max_inlier_rmse_mm);
     }
@@ -121,7 +126,10 @@ void describe_case(RunRecord& rec, const FixtureGeometry& fx, const GeneratedCas
     rec.set_real("noise_sigma_requested_mm", cs.noise_sigma_mm);
     rec.set_real("outlier_fraction_requested", cs.outlier_fraction);
     rec.set_text("view_kind", view_kind_name(cs.view));
-    if (cs.view != ViewKind::Disabled) {
+    rec.set_real("coverage_area_fraction", t.coverage_area_fraction);
+    rec.set_real("pose_theta_max_rad", cs.pose_theta_max_rad);
+    rec.set_real("pose_t_max_mm", cs.pose_t_max_mm);
+    if (cs.view == ViewKind::CadOblique) {
         rec.set_text("view_direction_frame", "direction_cad in CAD frame; direction_scan in scan frame; scanner towards surface");
         for (int k = 0; k < 3; ++k) {
             const char ax = "xyz"[k];
@@ -184,6 +192,31 @@ void describe_case(RunRecord& rec, const FixtureGeometry& fx, const GeneratedCas
     if (gc.local_init) rec.set_text("local_init_hash", gc.init_hash);
 }
 
+// Sentinel written into the caller's result object before a call: a rejected
+// run must leave it untouched (no usable transformation is delivered).
+RigidTransform sentinel_transform() {
+    RigidTransform T;
+    const Status st = RigidTransform::from_rotation_translation(
+        Eigen::Matrix3d::Identity(), Vector3d(1.0e3, 2.0e3, 3.0e3), 1e-12, T);
+    (void)st;
+    return T;
+}
+
+bool is_sentinel(const RigidTransform& T) {
+    const RigidTransform s = sentinel_transform();
+    return T.rotation() == s.rotation() && T.translation_mm() == s.translation_mm();
+}
+
+void fill_integrity_accepted(RunRecord& rec, const RigidTransform& T) {
+    const Eigen::Matrix3d& R = T.rotation();
+    const bool finite = R.allFinite() && T.translation_mm().allFinite();
+    rec.set_bool("transform_finite", finite);
+    if (!finite) return;
+    rec.set_real("transform_orthonormality_error",
+                 (R.transpose() * R - Eigen::Matrix3d::Identity()).cwiseAbs().maxCoeff());
+    rec.set_real("transform_determinant_error", std::abs(R.determinant() - 1.0));
+}
+
 // Pose columns of an accepted result.
 void fill_accepted_pose(RunRecord& rec, const FixtureGeometry& fx, const HarnessTruth& t,
                         const RigidTransform& T_est) {
@@ -234,6 +267,36 @@ void fill_icp_metrics(RunRecord& rec, const registration::IcpDiagnostics& ic) {
                  ic.outcome == IcpOutcome::Success || ic.outcome == IcpOutcome::QualityFailed);
 }
 
+const char* rejection_stage_name(registration::RejectionStage s) {
+    switch (s) {
+        case registration::RejectionStage::None: return "none";
+        case registration::RejectionStage::Distance: return "distance";
+        case registration::RejectionStage::Trimming: return "trimming";
+        case registration::RejectionStage::TrimmingDegenerate: return "trimming_degenerate";
+        case registration::RejectionStage::Geometry: return "geometry";
+    }
+    return "unknown";
+}
+
+void fill_trimmed_metrics(RunRecord& rec, const registration::TrimmedIcpDiagnostics& td) {
+    rec.set_text("trim_rejection_stage", rejection_stage_name(td.rejection_stage));
+    if (td.final_summary) {
+        rec.set_count("trim_final_retained_count", td.final_summary->retained_count);
+        rec.set_real("trim_final_retained_fraction_of_accepted",
+                     td.final_summary->retained_fraction_of_accepted);
+        rec.set_real("trim_final_retained_fraction_of_source",
+                     td.final_summary->retained_fraction_of_source);
+        rec.set_real("trim_final_retained_rmse_mm", td.final_summary->retained_rmse_mm);
+    }
+    std::optional<double> best;
+    for (const registration::TrimmedIterationDetail& d : td.details) {
+        if (!d.common_count_rmse_pre_mm || !d.common_count_rmse_post_mm) continue;
+        const double inc = *d.common_count_rmse_post_mm - *d.common_count_rmse_pre_mm;
+        if (!best || inc > *best) best = inc;
+    }
+    rec.set_real("trim_max_common_count_rmse_increase_mm", best);
+}
+
 Status run_protocol_a(const FixtureGeometry& fx, const GeneratedCase& gc, const CaseSpec& cs,
                       const RunSpec& rs, const AutoRegistrationParameters& params,
                       RunRecord& rec) {
@@ -273,13 +336,24 @@ Status run_protocol_a(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     }
 
     registration::IcpResult out;
+    out.T_scan_to_cad_est = sentinel_transform();
     registration::IcpDiagnostics eigen_diag;
     registration::Open3dIcpDiagnostics o3d_diag;
+    registration::TrimmedIcpDiagnostics trimmed_diag;
+    const bool trimmed_method = rs.method == LocalRefinementMethod::EigenTrimmedPointToPoint;
     Status st;
     const Clock::time_point t0 = Clock::now();
     if (rs.method == LocalRefinementMethod::EigenPointToPoint) {
         st = registration::run_icp_point_to_point(gc.inputs.scan_mm, gc.inputs.cad_mm, *gc.local_init,
                                                   params.icp, out, eigen_diag);
+    } else if (trimmed_method) {
+        if (!params.trimmed) return Status::error("trimmed run without trimmed settings");
+        registration::TrimmedIcpParameters tp{};
+        tp.icp = params.icp;
+        tp.retained_fraction = params.trimmed->retained_fraction;
+        tp.min_retained_correspondences = params.trimmed->min_retained_correspondences;
+        st = registration::run_icp_trimmed_point_to_point(gc.inputs.scan_mm, gc.inputs.cad_mm,
+                                                          *gc.local_init, tp, out, trimmed_diag);
     } else {
         registration::Open3dIcpParameters op{};
         op.icp = params.icp;
@@ -292,7 +366,9 @@ Status run_protocol_a(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     }
     const double t_opt = seconds_since(t0);
     const registration::IcpDiagnostics& ic =
-        rs.method == LocalRefinementMethod::EigenPointToPoint ? eigen_diag : o3d_diag.icp;
+        rs.method == LocalRefinementMethod::EigenPointToPoint
+            ? eigen_diag
+            : (trimmed_method ? trimmed_diag.icp : o3d_diag.icp);
     const bool accepted = st.is_ok() && ic.outcome == IcpOutcome::Success;
 
     rec.set_text("stage_local_refinement", accepted ? kSucceeded : kFailed);
@@ -302,6 +378,7 @@ Status run_protocol_a(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     rec.set_text("component_outcome", icp_outcome_name(ic.outcome));
     rec.set_bool("quality_gate_accepted", accepted);
     fill_icp_metrics(rec, ic);
+    if (trimmed_method) fill_trimmed_metrics(rec, trimmed_diag);
     if (accepted) {
         rec.set_text("outcome", registration::auto_registration_outcome_name(AutoRegistrationOutcome::Success));
         rec.set_text("failed_component", registration::failed_component_name(FailedComponent::None));
@@ -312,7 +389,9 @@ Status run_protocol_a(const FixtureGeometry& fx, const GeneratedCase& gc, const 
             rec.set_real("final_plane_rms_mm", o3d_diag.final_system->plane_rms_mm);
         }
         fill_accepted_pose(rec, fx, t, out.T_scan_to_cad_est);
+        fill_integrity_accepted(rec, out.T_scan_to_cad_est);
     } else {
+        rec.set_bool("failure_result_unchanged", is_sentinel(out.T_scan_to_cad_est));
         rec.set_text("outcome", registration::auto_registration_outcome_name(
                                     AutoRegistrationOutcome::LocalRefinementFailed));
         rec.set_text("failed_component", registration::failed_component_name(FailedComponent::LocalRefinement));
@@ -333,6 +412,7 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     const HarnessTruth& t = gc.truth;
     const bool plane = rs.method == LocalRefinementMethod::Open3dPointToPlane;
     AutoRegistrationResult result;
+    result.T_scan_to_cad_est = sentinel_transform();
     AutoRegistrationDiagnostics d;
     // Only the two clouds and the configuration are passed: no initial
     // transformation, no ground truth.
@@ -347,7 +427,6 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     rec.set_text("message", d.message);
     rec.set_bool("coarse_accepted", d.coarse_transform_valid);
     rec.set_bool("quality_gate_accepted", accepted);
-    if (d.global_ran) rec.set_count("backend_max_threads", static_cast<std::uint64_t>(std::max(0, d.global.backend_configured_max_threads)));
 
     rec.set_text("stage_scan_preprocessing",
                  stage_state(d.scan_preprocessing_ran,
@@ -373,6 +452,18 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
 
     if (d.scan_preprocessing_ran) {
         rec.set_count("downsampled_scan_count", d.scan_preprocessing.downsampled_point_count);
+        if (params.preprocessing.max_unsupported_exclusion_fraction) {
+            rec.set_real("scan_exclusion_cap_fraction",
+                         *params.preprocessing.max_unsupported_exclusion_fraction);
+        }
+        if (d.scan_preprocessing.downsampled_point_count > 0) {
+            rec.set_count("scan_excluded_unsupported_count",
+                          d.scan_preprocessing.excluded_unsupported_count);
+            rec.set_count("scan_retained_count", d.scan_preprocessing.retained_point_count);
+            rec.set_real("scan_exclusion_fraction",
+                         d.scan_preprocessing.unsupported_exclusion_fraction);
+            rec.set_count("scan_exclusion_passes", d.scan_preprocessing.exclusion_passes);
+        }
         rec.set_real("t_scan_preprocessing_s", d.times.scan_preprocessing_s);
     }
     if (d.cad_preprocessing_ran) {
@@ -382,6 +473,10 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     if (d.global_ran) {
         rec.set_real("t_global_registration_s", d.times.global_registration_s);
         rec.set_real("coarse_evaluation_distance_mm", d.global.evaluation_distance_mm);
+        if (d.global.mutual_enforced || d.global.one_way_count > 0) {
+            rec.set_count("mutual_correspondence_count", d.global.mutual_count);
+            rec.set_count("one_way_correspondence_count", d.global.one_way_count);
+        }
         if (d.global.evaluation) {
             rec.set_real("coarse_fitness", d.global.evaluation->fitness);
             rec.set_real("coarse_inlier_rmse_mm", d.global.evaluation->inlier_rmse_mm);
@@ -391,6 +486,9 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
     if (d.local_ran) {
         rec.set_real("t_local_optimizer_s", d.times.local_refinement_s);
         fill_icp_metrics(rec, d.icp());
+        if (rs.method == LocalRefinementMethod::EigenTrimmedPointToPoint) {
+            fill_trimmed_metrics(rec, d.icp_trimmed);
+        }
     }
     if (d.target_normals_ran || d.local_ran) {
         rec.set_real("t_local_total_s", (d.target_normals_ran ? d.times.target_normals_s : 0.0) +
@@ -419,7 +517,9 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
             rec.set_real("final_plane_rms_mm", d.icp_open3d.final_system->plane_rms_mm);
         }
         fill_accepted_pose(rec, fx, t, result.T_scan_to_cad_est);
+        fill_integrity_accepted(rec, result.T_scan_to_cad_est);
     } else {
+        rec.set_bool("failure_result_unchanged", is_sentinel(result.T_scan_to_cad_est));
         // Diagnostics of the LOCAL stage only. A rejected global transformation
         // is never evaluated here and is never an initialiser.
         const RigidTransform* diag = nullptr;
@@ -440,8 +540,14 @@ Status run_protocol_b(const FixtureGeometry& fx, const GeneratedCase& gc, const 
 
 Status run_single(const FixtureGeometry& fx, const GeneratedCase& gc, const CaseSpec& cs,
                   const RunSpec& rs, const RunContext& ctx, RunRecord& record) {
+    return run_single_with(fx, gc, cs, rs, build_parameters(cs, rs, gc.truth.kabsch_scale_mm),
+                           ctx, record);
+}
+
+Status run_single_with(const FixtureGeometry& fx, const GeneratedCase& gc, const CaseSpec& cs,
+                       const RunSpec& rs, const AutoRegistrationParameters& params,
+                       const RunContext& ctx, RunRecord& record) {
     RunRecord rec;
-    const AutoRegistrationParameters params = build_parameters(cs, rs, gc.truth.kabsch_scale_mm);
     describe_case(rec, fx, gc, cs, rs, ctx, params);
     const Status st = cs.protocol == BenchmarkProtocol::LocalOptimizer
                           ? run_protocol_a(fx, gc, cs, rs, params, rec)
@@ -501,6 +607,8 @@ KeyValues describe_parameters(const AutoRegistrationParameters& p) {
     add("preprocessing.rank_relative_tolerance", fmt(pre.rank_relative_tolerance));
     add("preprocessing.rank_absolute_tolerance", fmt(pre.rank_absolute_tolerance));
     add("preprocessing.orientation_ambiguity_abs_cos", fmt(pre.orientation_ambiguity_abs_cos));
+    add("preprocessing.max_unsupported_exclusion_fraction",
+        fmt(pre.max_unsupported_exclusion_fraction));
     const registration::GlobalRegistrationParameters& g = p.global;
     add("global.voxel_size_mm", fmt(g.voxel_size_mm));
     add("global.ransac_distance_factor", fmt(g.ransac_distance_factor));
@@ -533,11 +641,17 @@ KeyValues describe_parameters(const AutoRegistrationParameters& p) {
     add("icp.min_fitness", fmt(i.min_fitness));
     add("icp.max_inlier_rmse_mm", fmt(i.max_inlier_rmse_mm));
     add("icp.rmse_increase_tolerance_mm",
-        p.method == LocalRefinementMethod::Open3dPointToPlane
+        (p.method == LocalRefinementMethod::Open3dPointToPlane ||
+         p.method == LocalRefinementMethod::EigenTrimmedPointToPoint)
             ? fmt(i.rmse_increase_tolerance_mm)
             : "100 * eps * s (s = kabsch_scale_mm of the case)");
     add("icp.max_translation_from_initial_mm", fmt(i.max_translation_from_initial_mm));
     add("icp.max_rotation_from_initial_rad", fmt(i.max_rotation_from_initial_rad));
+    if (p.trimmed) {
+        add("trimmed.retained_fraction", fmt(p.trimmed->retained_fraction));
+        add("trimmed.min_retained_correspondences",
+            std::to_string(p.trimmed->min_retained_correspondences));
+    }
     if (p.point_to_plane) {
         const registration::PointToPlaneSettings& s = *p.point_to_plane;
         add("point_to_plane.target_normals.radius_mm", fmt(s.target_normals.radius_mm));
@@ -564,25 +678,48 @@ Status serialize_manifest(const BenchmarkPlan& plan, const FixtureSet& fixtures,
     kvs("set", jstr(set_name));
     kvs("code_revision", jstr(ctx.code_revision));
     kvs("omp_num_threads_env", jstr(omp_threads_env()));
+    kvs("open3d_version", jstr(SCAN_TO_CAD_OPEN3D_VERSION));
+    kvs("open3d_version_provenance",
+        jstr("Open3D package version detected by find_package(Open3D) at configure time "
+             "(Open3D_VERSION, passed as SCAN_TO_CAD_OPEN3D_VERSION). It identifies the package "
+             "the build was configured against; it is not a query of the loaded library at "
+             "runtime."));
+    kvs("backend_max_threads_configured",
+        std::to_string(std::max(0, scan_to_cad::configured_backend_max_threads())));
+    kvs("backend_thread_policy",
+        jstr("backend_max_threads (runs.csv, every run of both protocols) and "
+             "backend_max_threads_configured (this manifest) are the configured upper limit "
+             "reported by Open3D's utility::EstimateMaxThreads(), which follows "
+             "OMP_NUM_THREADS; the benchmark script sets OMP_NUM_THREADS=1. They are not "
+             "measurements of the threads that executed work."));
+    kvs("observed_worker_threads",
+        jstr("not measured: Open3D exposes no per-call worker-thread count, and process-wide "
+             "thread snapshots do not establish registration worker-thread usage"));
     kvs("units", jstr("lengths in mm, angles in rad, times in s"));
     kvs("unavailable_value_token", jstr(kNotAvailable));
     kvs("plan", "{\"cases_protocol_a\": " + std::to_string(n.cases_a) + ", \"cases_protocol_b\": " +
                     std::to_string(n.cases_b) + ", \"runs_protocol_a\": " + std::to_string(n.runs_a) +
                     ", \"runs_protocol_b\": " + std::to_string(n.runs_b) + "}");
     kvs("seed_scheme", jstr("seed = split_base + 1000 * replicate + stream_id; split_base smoke 90000, "
-                            "development 10000, final 20000; stream_id cad 1, scan 2, noise 3, "
-                            "outlier 4, pose 5, init 6, ransac 7; RNG engine "
-                            "std::mt19937_64 (SeededRng); no std::random_device"));
-    kvs("scan_pose_sampling", jstr("rotation Haar-uniform on SO(3) (theta_max = pi), translation "
-                                   "uniform in [-50, 50] mm per axis (SPEC 10.2)"));
-    kvs("visibility", jstr("facing-only model of the simulator, VIEW_DIRECTION; grazing tolerance " +
-                           fmt(kGrazingTolerance) + "; directions defined in the CAD frame "
-                           "(oblique (-0.5,-0.35,-1) normalised; axis (0,0,-1)) and rotated into the "
-                           "scan frame with the true rotation, pointing from the scanner towards the "
-                           "surface. No ray casting or occlusion is modelled: on non-convex geometry "
-                           "(L-prism) front-facing but physically hidden samples are retained. "
-                           "Planarity of the visible region is not assumed; the realized visible "
-                           "fraction and facing-area fraction are recorded per run."));
+                            "development 10000; stream_id cad 1, scan 2, "
+                            "noise 3, outlier 4, pose 5, init 6, ransac 7; RNG engine "
+                            "std::mt19937_64 (SeededRng); no std::random_device. Cases of one "
+                            "replicate share their streams across conditions, methods and "
+                            "fixtures (common random numbers, matched inputs)."));
+    kvs("scan_pose_sampling", jstr("rotation Haar-uniform on SO(3) conditioned on the angle being at "
+                                   "most theta_max = 90 degrees, translation uniform in [-25, 25] mm "
+                                   "per axis (SPEC 10.2); the limits are recorded per run "
+                                   "(pose_theta_max_rad, pose_t_max_mm). Nothing of the pose is "
+                                   "passed to the registration."));
+    kvs("coverage", jstr("Synthetic surface filtering, not ray-cast occlusion. CAD_OBLIQUE: facing-only "
+                         "model of the simulator, VIEW_DIRECTION, grazing tolerance " +
+                         fmt(kGrazingTolerance) + ", direction (-0.5,-0.35,-1) normalised in the CAD "
+                         "frame, rotated into the scan frame with the true rotation; on non-convex "
+                         "geometry front-facing but physically hidden samples are retained. "
+                         "SUPPORT_FACE_REMOVED: the triangles of the CAD-frame minimum-z plane are "
+                         "removed from the sampled surface and the sample count is scaled by the "
+                         "retained area fraction (same sampling density). The realized area-weighted "
+                         "fraction of the CAD surface is recorded per run (coverage_area_fraction)."));
     kvs("stress_levels", jstr("noise, outlier and visibility settings are synthetic stress-test "
                               "levels, not validated industrial scanner specifications"));
     kvs("accuracy_labels",
@@ -604,6 +741,10 @@ Status serialize_manifest(const BenchmarkPlan& plan, const FixtureSet& fixtures,
                                      "(last evaluated or refined-but-rejected transformation), "
                                      "never counted as success or accurate recovery; rejected "
                                      "global transformations are not evaluated or used."));
+    kvs("integrity_checks", jstr("transform_* columns: finiteness, orthonormality and determinant "
+                                 "error of an accepted transformation; failure_result_unchanged: a "
+                                 "rejected run left the caller's result object, set to a sentinel "
+                                 "before the call, untouched (no usable transformation)."));
 
     j += "  \"fixtures\": [\n";
     const BenchmarkFixture fl[] = {BenchmarkFixture::LPrism, BenchmarkFixture::Box};
@@ -630,50 +771,31 @@ Status serialize_manifest(const BenchmarkPlan& plan, const FixtureSet& fixtures,
     }
     j += "  ],\n";
 
-    // Configuration blocks: baseline values for each coarse configuration and
-    // method (Protocol B), the local configuration (Protocol A) and variants.
+    // The frozen configuration for each retained method.
     j += "  \"configurations\": [\n";
     bool first = true;
-    const auto block = [&](const std::string& id, const AutoRegistrationParameters& p) {
+    for (LocalRefinementMethod m : {LocalRefinementMethod::EigenPointToPoint,
+                                    LocalRefinementMethod::Open3dPointToPoint,
+                                    LocalRefinementMethod::Open3dPointToPlane,
+                                    LocalRefinementMethod::EigenTrimmedPointToPoint}) {
         if (!first) j += ",\n";
         first = false;
-        j += "    {\"id\": " + jstr(id) + ", \"values\": {";
-        const KeyValues kv = describe_parameters(p);
+        j += "    {\"id\": " + jstr(std::string(kConfigId) + "/" +
+                                   registration::local_refinement_method_name(m)) +
+             ", \"values\": {";
+        const KeyValues kv = describe_parameters(make_frozen_auto_parameters(m, 0, 1.0));
         for (std::size_t k = 0; k < kv.size(); ++k) {
             j += std::string(k ? ", " : "") + jstr(kv[k].first) + ": " + jstr(kv[k].second);
         }
         j += "}}";
-    };
-    for (char cfg : {'A', 'B'}) {
-        for (LocalRefinementMethod m : {LocalRefinementMethod::EigenPointToPoint,
-                                        LocalRefinementMethod::Open3dPointToPoint,
-                                        LocalRefinementMethod::Open3dPointToPlane}) {
-            block(std::string("coarse_") + cfg + "/" + registration::local_refinement_method_name(m),
-                  make_baseline_auto_parameters(cfg, m, 0, 1.0));
-        }
     }
     j += "\n  ],\n";
-    std::vector<std::string> variant_ids;
-    j += "  \"variants\": [";
-    bool firstv = true;
-    for (const RunSpec& r : plan.runs) {
-        if (std::find(variant_ids.begin(), variant_ids.end(), r.variant.config_id) != variant_ids.end()) continue;
-        variant_ids.push_back(r.variant.config_id);
-        j += std::string(firstv ? "" : ", ") + "{\"config_id\": " + jstr(r.variant.config_id) +
-             ", \"correspondence_distance_mm\": " + jstr(fmt(r.variant.correspondence_distance_mm)) +
-             ", \"icp_max_inlier_rmse_mm\": " + jstr(fmt(r.variant.icp_max_inlier_rmse_mm)) +
-             ", \"point_to_plane_rmse_increase_tolerance_mm\": " +
-             jstr(fmt(r.variant.point_to_plane_rmse_increase_tolerance_mm)) +
-             ", \"coarse_max_inlier_rmse_mm\": " + jstr(fmt(r.variant.coarse_max_inlier_rmse_mm)) + "}";
-        firstv = false;
-    }
-    j += "],\n";
-    j += "  \"baseline_note\": " +
-         jstr("Baseline values are those of make_baseline_auto_parameters (extracted unchanged from the "
-              "integrated validation). Configuration B (coarse RMSE bound 3.0 mm, equal to the coarse "
-              "evaluation distance) is exploratory and non-restrictive by construction. The 12 mm "
-              "correspondence distance and the 0.15 mm point-to-plane tolerance are documented "
-              "baseline settings, not validated under scanner imperfections.") +
+    j += "  \"configuration_note\": " +
+         jstr("Frozen configuration (make_frozen_auto_parameters): baseline values of "
+              "make_baseline_auto_parameters with coarse configuration A, a 6 mm ICP correspondence "
+              "distance and scan-only unsupported-voxel exclusion (cap 0.10); the selected method "
+              "is the trimmed point-to-point ICP (retained fraction 0.90, minimum 20 correspondences, "
+              "0.15 mm RMSE-increase tolerance).") +
          "\n}\n";
     json_out = std::move(j);
     return Status::ok();
@@ -748,8 +870,9 @@ Status run_plan(const BenchmarkPlan& plan, const FixtureSet& fixtures, const Run
 const char* benchmark_set_name(BenchmarkSet set) {
     switch (set) {
         case BenchmarkSet::Smoke: return "smoke";
-        case BenchmarkSet::Development: return "development";
-        case BenchmarkSet::Final: return "final";
+        case BenchmarkSet::Nominal: return "nominal";
+        case BenchmarkSet::Comparative: return "comparative";
+        case BenchmarkSet::Boundary: return "boundary";
     }
     return "unknown";
 }

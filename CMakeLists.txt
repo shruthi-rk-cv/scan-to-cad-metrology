@@ -148,6 +148,7 @@ add_library(scan_to_cad_registration STATIC
     src/registration/kabsch.cpp
     src/registration/correspondences.cpp
     src/registration/icp_eigen.cpp
+    src/registration/icp_trimmed.cpp
     src/registration/preprocessing.cpp
     src/registration/ransac_global.cpp
     src/registration/icp_open3d.cpp
@@ -160,6 +161,7 @@ add_executable(registration_tests
     tests/registration/test_nearest_neighbor_index.cpp
     tests/registration/test_correspondences.cpp
     tests/registration/test_icp_eigen.cpp
+    tests/registration/test_icp_trimmed.cpp
     tests/registration/test_preprocessing.cpp
     tests/registration/test_ransac_global.cpp
     tests/registration/test_icp_open3d.cpp
@@ -169,8 +171,14 @@ add_executable(registration_tests
 # depend on any module (SPEC §3.2).
 target_link_libraries(registration_tests PRIVATE
     scan_to_cad_registration scan_to_cad_io scan_to_cad_cad GTest::gtest_main)
+# Link libraries of the registration target, recorded for the dependency check
+# of the inspection path (SPEC §3.2, §10.4).
+get_target_property(SCAN_TO_CAD_REGISTRATION_LIBS scan_to_cad_registration LINK_LIBRARIES)
+string(REPLACE ";" "," SCAN_TO_CAD_REGISTRATION_LIBS "${SCAN_TO_CAD_REGISTRATION_LIBS}")
 target_compile_definitions(registration_tests PRIVATE
-    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    SCAN_TO_CAD_REGISTRATION_LINK_LIBRARIES="${SCAN_TO_CAD_REGISTRATION_LIBS}")
 
 add_test(NAME registration_tests COMMAND registration_tests)
 # OMP_NUM_THREADS=1 gives single-thread Open3D execution for this test run
@@ -240,6 +248,11 @@ add_library(scan_to_cad_registration_benchmark STATIC
 target_link_libraries(scan_to_cad_registration_benchmark
     PUBLIC scan_to_cad_validation_export scan_to_cad_registration scan_to_cad_sim
            scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+
+# The Open3D package version detected at configure time is recorded in the
+# benchmark manifest (same mechanism as scan_to_cad_simulate_cli).
+target_compile_definitions(scan_to_cad_registration_benchmark PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
 
 add_executable(registration_benchmark apps/registration_benchmark.cpp)
 target_link_libraries(registration_benchmark PRIVATE scan_to_cad_registration_benchmark)

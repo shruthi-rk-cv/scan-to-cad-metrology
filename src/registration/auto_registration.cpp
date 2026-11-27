@@ -67,7 +67,8 @@ Status run(const PointCloud& scan_mm, const PointCloud& cad_mm,
     const bool method_valid =
         params.method == LocalRefinementMethod::EigenPointToPoint ||
         params.method == LocalRefinementMethod::Open3dPointToPoint ||
-        params.method == LocalRefinementMethod::Open3dPointToPlane;
+        params.method == LocalRefinementMethod::Open3dPointToPlane ||
+        params.method == LocalRefinementMethod::EigenTrimmedPointToPoint;
     if (!method_valid) {
         return stage_fail(d, AutoRegistrationOutcome::InvalidParameters,
                           FailedComponent::Parameters,
@@ -89,6 +90,16 @@ Status run(const PointCloud& scan_mm, const PointCloud& cad_mm,
                                   "the point-to-plane method"
                                 : "point-to-plane settings are only accepted "
                                   "for the point-to-plane method");
+    }
+
+    const bool trimmed = params.method == LocalRefinementMethod::EigenTrimmedPointToPoint;
+    if (trimmed != params.trimmed.has_value()) {
+        return stage_fail(d, AutoRegistrationOutcome::InvalidParameters,
+                          FailedComponent::Parameters,
+                          trimmed ? "trimming settings are required for the "
+                                    "trimmed method"
+                                  : "trimming settings are only accepted for "
+                                    "the trimmed method");
     }
 
     // Inputs.
@@ -125,7 +136,11 @@ Status run(const PointCloud& scan_mm, const PointCloud& cad_mm,
 
         t0 = Clock::now();
         d.cad_preprocessing_ran = true;
-        st = prepare_registration_cloud(cad_mm, params.preprocessing, cad_reg,
+        // Unsupported-point exclusion applies to the scan only; the CAD cloud
+        // always uses the strict policy.
+        PreprocessingParameters cad_pre = params.preprocessing;
+        cad_pre.max_unsupported_exclusion_fraction = std::nullopt;
+        st = prepare_registration_cloud(cad_mm, cad_pre, cad_reg,
                                         d.cad_preprocessing);
         d.times.cad_preprocessing_s = seconds_since(t0);
         if (!st.is_ok()) {
@@ -183,6 +198,15 @@ Status run(const PointCloud& scan_mm, const PointCloud& cad_mm,
         if (params.method == LocalRefinementMethod::EigenPointToPoint) {
             st = run_icp_point_to_point(scan_mm, cad_mm, d.T_scan_to_cad_coarse,
                                         params.icp, icp_out, d.icp_eigen);
+        } else if (trimmed) {
+            TrimmedIcpParameters tp{};
+            tp.icp = params.icp;
+            tp.retained_fraction = params.trimmed->retained_fraction;
+            tp.min_retained_correspondences =
+                params.trimmed->min_retained_correspondences;
+            st = run_icp_trimmed_point_to_point(scan_mm, cad_mm,
+                                                d.T_scan_to_cad_coarse, tp,
+                                                icp_out, d.icp_trimmed);
         } else {
             Open3dIcpParameters op{};
             op.icp = params.icp;
@@ -375,6 +399,8 @@ const char* local_refinement_method_name(LocalRefinementMethod m) {
         case LocalRefinementMethod::EigenPointToPoint: return "eigen_point_to_point";
         case LocalRefinementMethod::Open3dPointToPoint: return "open3d_point_to_point";
         case LocalRefinementMethod::Open3dPointToPlane: return "open3d_point_to_plane";
+        case LocalRefinementMethod::EigenTrimmedPointToPoint:
+            return "eigen_trimmed_point_to_point";
     }
     return "unknown";
 }

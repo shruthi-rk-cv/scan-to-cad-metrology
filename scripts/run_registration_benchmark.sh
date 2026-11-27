@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the registration benchmark (validation tool). Run from the repository
 # root after building:
-#   scripts/run_registration_benchmark.sh <smoke|development|final> [output root] [path/to/registration_benchmark] [extra arguments]
+#   scripts/run_registration_benchmark.sh <smoke|nominal|comparative|boundary> [output root] [path/to/registration_benchmark] [extra arguments]
 # The output root (default results/benchmark/<set>, git-ignored) must not
 # exist. OMP_NUM_THREADS=1 is set for this run only (single-thread Open3D,
 # SPEC §14, §24 D10); production thread settings are not changed. The code
@@ -9,7 +9,7 @@
 # Outputs: manifest.json, runs.csv, summary.csv, COMPLETE.
 set -euo pipefail
 
-SET="${1:?usage: run_registration_benchmark.sh <smoke|development|final> [output root] [binary] [extra arguments]}"
+SET="${1:?usage: run_registration_benchmark.sh <smoke|nominal|comparative|boundary> [output root] [binary] [extra arguments]}"
 ROOT="${2:-results/benchmark/${SET}}"
 BIN="${3:-build/registration_benchmark}"
 shift $(( $# > 3 ? 3 : $# ))

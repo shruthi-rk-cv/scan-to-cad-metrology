@@ -203,6 +203,13 @@ In `UNSIGNED_FALLBACK` mode, signed deviations are not reported, and tolerance e
 4. RANSAC global registration on feature correspondences (max correspondence distance, iterations, confidence, edge-length checker settings), with scan as source and CAD as target.
 5. ICP refinement from the RANSAC estimate, with scan as source and CAD as target.
 
+**Optional registration-only support-based exclusion.** By default a downsampled scan point without sufficient neighbourhood support (fewer than 3 neighbours, or a neighbourhood of numerical rank below 2) fails preprocessing as `InsufficientGeometry`. A configuration MAY enable exclusion of such points from the scan-side registration working cloud only; the CAD reference cloud always uses the strict policy. When enabled:
+- Support is evaluated for all points of the current retained working cloud and every unsupported point is removed simultaneously; support is then recomputed on the retained cloud. A pass that removes no point ends the process, and every earlier pass removes at least one point.
+- The cumulative exclusion fraction is `excluded / downsampled_scan_count`, where the denominator is the count after voxel downsampling and before any exclusion. It is not a raw-scan outlier percentage. A configured cap bounds it; a fraction equal to the cap is permitted, and a cap outside `[0, 1)` is a configuration error. The cap is a configuration value, not a validated threshold.
+- Exceeding the cap, or retaining fewer than `min_downsampled_points`, is a preprocessing failure of kind `InsufficientGeometry`. The retained working cloud then passes the unchanged strict support, rank and normal-validity checks.
+- The original scan is not modified. ICP refinement (step 5), the final registration quality assessment and the inspection use the original full-resolution scan, and the denominators of the final quality checks are unchanged.
+- Excluded points are voxel means of the working cloud. They are reported as registration diagnostics (downsampled count, excluded count, retained count, exclusion fraction, number of passes) and are not ledger dispositions (Section 11.2).
+
 All radii and thresholds are defined as documented multiples of `v` and are overridable in the configuration. The returned transform is `T_scan_to_cad_est` (Section 2). A test verifies the direction: a synthetic scan generated with `T_cad_to_scan_true` must yield an estimate that recovers `T_scan_to_cad_true` within the fixture tolerances of Section 15.1.
 
 ### 8.2 Custom point-to-point ICP (Eigen)
@@ -244,6 +251,8 @@ Registration produces one of the following statuses. **Any status other than `SU
 | `ICP_QUALITY_FAILED` | Stopping rule met, but final fitness or inlier RMSE fails its check |
 | `ICP_DIVERGED` | ICP RMSE increases beyond the configured tolerance, or the transform leaves configured bounds |
 | `NON_FINITE` | NaN or Inf encountered in any transform or metric |
+
+A preprocessing failure of kind `InsufficientGeometry` (including a failure caused by exceeding the exclusion cap of Section 8.1) has no dedicated status in this table; it is a registration failure, produces no inspection verdict (`verdict: null`), and is reported with its stage and message. No status is added for it.
 
 Fitness floors, RMSE bounds, `τ_rot`, `τ_trans`, `τ_rel`, `τ_abs` and transform bounds are configuration values, not constants in code. The `ICP_MAX_ITERATIONS` status is superseded by `ICP_NOT_CONVERGED`, which is always a failure.
 
@@ -352,6 +361,8 @@ Rules are evaluated in the fixed order listed in Section 11.1. A point excluded 
 - `evaluated`: points written to `deviations.csv` and used for deviation statistics, tolerance evaluation, defects and coverage.
 
 Invariant: `input_points = excluded_non_finite + excluded_outside_roi + evaluated`. The writer checks this invariant, and a violation is an internal error that prevents output.
+
+Registration working-cloud exclusion (Section 8.1) is not a ledger disposition. It acts on downsampled voxel means of a registration-only copy and is based on neighbourhood support, not on deviation from the CAD surface; it never changes the scan used for deviation computation, so no inspection point is removed by it. Points that the working cloud excludes, including physical defects such as isolated protrusions, remain in the original scan and are evaluated under Section 11.1.
 
 Correspondence rejection during ICP (Section 8.2) affects the fit only. It does not remove a point from the scan, so it is reported as a registration diagnostic (inlier correspondence counts per iteration), not as a ledger entry.
 

@@ -97,6 +97,11 @@ struct LocalStepReport {
     int configured_max_threads = 0;
 };
 
+// The backend's configured upper limit on worker threads
+// (utility::EstimateMaxThreads(), which follows OMP_NUM_THREADS). It is a
+// configured limit, not a measurement of the threads that executed work.
+[[nodiscard]] int configured_backend_max_threads();
+
 // Performs one backend update. `delta_out` is the 4x4 incremental transform
 // (mm), assigned only on Success.
 [[nodiscard]] Status run_icp_single_step(

@@ -5,6 +5,7 @@
 
 #include "registration/icp_open3d.hpp"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <limits>
@@ -65,10 +66,11 @@ IcpOutcome map_backend_outcome(LocalBackendOutcome o) {
 
 }  // namespace
 
-Status analyze_point_to_plane_system(
-    const CorrespondenceSet& pairs,
-    const std::vector<Eigen::Vector3d>& target_normals,
-    double coordinate_scale_mm, PointToPlaneSystem& out) {
+namespace {
+
+Status analyze_system_impl(const CorrespondenceSet& pairs,
+                           const std::vector<Eigen::Vector3d>& target_normals,
+                           double coordinate_scale_mm, PointToPlaneSystem& out) {
     const std::size_t n = pairs.pairs.size();
     if (n == 0) return Status::error("point-to-plane system: no correspondences");
     if (pairs.source_mm.size() != n || pairs.target_mm.size() != n) {
@@ -104,13 +106,14 @@ Status analyze_point_to_plane_system(
         a.head<3>() = (p - c).cross(nk) / s;
         a.tail<3>() = nk;
         const double r = (p - q).dot(nk);
+        const double a_norm = a.norm();
+        const double pq_norm = p.norm() + q.norm();
         A.noalias() += a * a.transpose();
         g += a * r;
+        eps_a_sum += a_norm * a_norm;
         plane_sum += r * r;
         geometric_sum += (p - q).squaredNorm();
-        const double a_norm = a.norm();
-        eps_g_sum += a_norm * (p.norm() + q.norm());
-        eps_a_sum += a_norm * a_norm;
+        eps_g_sum += a_norm * pq_norm;
     }
     const double inv_n = 1.0 / static_cast<double>(n);
     A *= inv_n;
@@ -141,6 +144,8 @@ Status analyze_point_to_plane_system(
     sys.geometric_rms_mm = std::sqrt(geometric_sum * inv_n);
     sys.gradient_mm = g;
 
+    // Rounding model: fixed per-term operation factor 16 (as for
+    // kUnitNormTolerance; derivation in icp_open3d.hpp).
     const double gamma = (static_cast<double>(n) + 16.0) * DBL_EPSILON;
     const double eps_g = gamma * eps_g_sum * inv_n;
     const double eps_a = gamma * eps_a_sum * inv_n;
@@ -162,6 +167,15 @@ Status analyze_point_to_plane_system(
     }
     out = sys;
     return Status::ok();
+}
+
+}  // namespace
+
+Status analyze_point_to_plane_system(
+    const CorrespondenceSet& pairs,
+    const std::vector<Eigen::Vector3d>& target_normals,
+    double coordinate_scale_mm, PointToPlaneSystem& out) {
+    return analyze_system_impl(pairs, target_normals, coordinate_scale_mm, out);
 }
 
 bool backend_identity_contradicts_system(const PointToPlaneSystem& system,
@@ -281,12 +295,20 @@ Status run_icp_open3d(const PointCloud& source_scan_mm,
     RigidTransform T_prev = T_initial;
     IcpEvaluation pre_eval = *eval;
     const RigidTransform T_initial_inverse = T_initial.inverse();
+    std::vector<Correspondence> previous_pairs;  // diagnostics only
+    bool have_previous_pairs = false;
 
     for (std::size_t k = 0; k < params.max_iterations; ++k) {
         const std::size_t iteration = k + 1;
         diagnostics.failure_iteration = iteration;
         od.details.emplace_back();
         od.details.back().iteration = iteration;
+        if (have_previous_pairs) {
+            od.details.back().pair_identity_changes =
+                detail::pair_identity_changes(previous_pairs, pre_set.pairs);
+        }
+        previous_pairs = pre_set.pairs;
+        have_previous_pairs = true;
 
         // 1. Precheck on the project-side pairs of Evaluation(T_{k-1}).
         if (!plane) {
@@ -310,8 +332,7 @@ Status run_icp_open3d(const PointCloud& source_scan_mm,
         } else {
             PointToPlaneSystem sys;
             const Status ast = analyze_point_to_plane_system(
-                pre_set, target_normals, params.kabsch.coordinate_scale_mm,
-                sys);
+                pre_set, target_normals, params.kabsch.coordinate_scale_mm, sys);
             if (!ast.is_ok()) {
                 return fail(diagnostics, IcpOutcome::InternalFailure,
                             "point-to-plane system analysis failed: " +
@@ -361,6 +382,9 @@ Status run_icp_open3d(const PointCloud& source_scan_mm,
             return fail(diagnostics, IcpOutcome::InternalFailure,
                         "backend update failed rigid-transform validation");
         }
+
+        detail_k.delta_recorded = true;
+        detail_k.backend_delta = delta_matrix;
 
         // Silent identity update check (point-to-plane only; see header).
         if (plane && detail_k.system.has_value()) {
@@ -468,10 +492,10 @@ Status run_icp_open3d(const PointCloud& source_scan_mm,
             trans_increment < params.translation_threshold_mm) {
             if (plane) {
                 PointToPlaneSystem final_sys;
-                if (!analyze_point_to_plane_system(
-                         post_set, target_normals,
-                         params.kabsch.coordinate_scale_mm, final_sys)
-                         .is_ok()) {
+                const Status fst = analyze_point_to_plane_system(
+                    post_set, target_normals, params.kabsch.coordinate_scale_mm,
+                    final_sys);
+                if (!fst.is_ok()) {
                     return fail(diagnostics, IcpOutcome::InternalFailure,
                                 "final point-to-plane system analysis failed");
                 }

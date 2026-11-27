@@ -98,6 +98,7 @@
 #include "registration/correspondences.hpp"
 #include "registration/icp_eigen.hpp"
 #include "registration/icp_open3d.hpp"
+#include "registration/icp_trimmed.hpp"
 #include "registration/preprocessing.hpp"
 #include "registration/ransac_global.hpp"
 
@@ -111,13 +112,23 @@ inline constexpr double kAgreementRelativeTolerance =
 enum class LocalRefinementMethod {
     EigenPointToPoint,
     Open3dPointToPoint,
-    Open3dPointToPlane
+    Open3dPointToPlane,
+    // Additive robust method (registration/icp_trimmed.hpp); requires
+    // AutoRegistrationParameters::trimmed.
+    EigenTrimmedPointToPoint
 };
 
 // Required iff method == Open3dPointToPlane; rejected for the other methods.
 struct PointToPlaneSettings {
     NormalEstimationParameters target_normals;  // explicit; no defaults
     PointToPlaneObservability observability;
+};
+
+// Required iff method == EigenTrimmedPointToPoint; rejected otherwise. The
+// divergence tolerance of that method is params.icp.rmse_increase_tolerance_mm.
+struct TrimmedSettings {
+    double retained_fraction;                  // rho in (0, 1]
+    std::size_t min_retained_correspondences;  // >= 3
 };
 
 // Every field is required configuration; there are no defaults. The final
@@ -129,6 +140,7 @@ struct AutoRegistrationParameters {
     LocalRefinementMethod method;
     IcpParameters icp;
     std::optional<PointToPlaneSettings> point_to_plane;
+    std::optional<TrimmedSettings> trimmed;
 };
 
 enum class AutoRegistrationOutcome {
@@ -227,6 +239,7 @@ struct AutoRegistrationDiagnostics {
     bool local_ran = false;
     IcpDiagnostics icp_eigen;
     Open3dIcpDiagnostics icp_open3d;
+    TrimmedIcpDiagnostics icp_trimmed;  // populated for EigenTrimmedPointToPoint
     // True only when the local method returned IcpOutcome::Success. The
     // refined transformation is then a candidate; it is the registration
     // result only if outcome == Success (the final assessment may reject it).
@@ -238,9 +251,11 @@ struct AutoRegistrationDiagnostics {
     AutoRegistrationTimes times;
 
     [[nodiscard]] const IcpDiagnostics& icp() const {
-        return method == LocalRefinementMethod::EigenPointToPoint
-                   ? icp_eigen
-                   : icp_open3d.icp;
+        if (method == LocalRefinementMethod::EigenPointToPoint) return icp_eigen;
+        if (method == LocalRefinementMethod::EigenTrimmedPointToPoint) {
+            return icp_trimmed.icp;
+        }
+        return icp_open3d.icp;
     }
 };
 

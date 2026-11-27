@@ -1,10 +1,9 @@
 // Registration benchmark executable (validation tool, not part of the
 // inspection path; SPEC §3.2, §10.4, §14, §16, §21).
 //
-//   registration_benchmark --set smoke|development|final --plan-only
-//   registration_benchmark --set smoke|development|final --cad-dir <dir>
-//                          --out-root <new directory> [--filter <substring>]
-//                          [--code-revision <text>] [--progress]
+//   registration_benchmark --set smoke|nominal|comparative|boundary --plan-only
+//   registration_benchmark --set <set> --cad-dir <dir> --out-root <new directory>
+//                          [--filter <substring>] [--code-revision <text>] [--progress]
 //
 // --plan-only prints the case and run counts of the selected set after
 // checking identifier and run uniqueness; it executes nothing and needs no
@@ -21,7 +20,7 @@
 
 namespace {
 int usage() {
-    std::cerr << "usage: registration_benchmark --set smoke|development|final "
+    std::cerr << "usage: registration_benchmark --set smoke|nominal|comparative|boundary "
                  "(--plan-only | --cad-dir <dir> --out-root <new dir> [--filter <substring>] "
                  "[--code-revision <text>] [--progress])\n";
     return 2;
@@ -47,8 +46,9 @@ int main(int argc, char** argv) {
         } else if (k == "--set") {
             if (!value(v)) return usage();
             if (v == "smoke") opt.set = BenchmarkSet::Smoke;
-            else if (v == "development") opt.set = BenchmarkSet::Development;
-            else if (v == "final") opt.set = BenchmarkSet::Final;
+            else if (v == "nominal") opt.set = BenchmarkSet::Nominal;
+            else if (v == "comparative") opt.set = BenchmarkSet::Comparative;
+            else if (v == "boundary") opt.set = BenchmarkSet::Boundary;
             else return usage();
             have_set = true;
         } else if (k == "--cad-dir") {

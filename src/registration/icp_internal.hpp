@@ -162,6 +162,32 @@ inline Status evaluate(const PointCloud& source, const RigidTransform& T,
     }
 }
 
+// Number of identity changes between two accepted-pair lists (both ascending in
+// source_index): a source point present in only one list counts 1, a source
+// point present in both with a different target index counts 2 (it leaves one
+// pair and joins another), i.e. the size of the symmetric difference of the
+// (source_index, target_index) sets. Diagnostic only.
+inline std::size_t pair_identity_changes(const std::vector<Correspondence>& a,
+                                         const std::vector<Correspondence>& b) {
+    std::size_t i = 0;
+    std::size_t j = 0;
+    std::size_t changes = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i].source_index == b[j].source_index) {
+            if (a[i].target_index != b[j].target_index) changes += 2;
+            ++i;
+            ++j;
+        } else if (a[i].source_index < b[j].source_index) {
+            ++changes;
+            ++i;
+        } else {
+            ++changes;
+            ++j;
+        }
+    }
+    return changes + (a.size() - i) + (b.size() - j);
+}
+
 }  // namespace scan_to_cad::registration::detail
 
 #endif  // SCAN_TO_CAD_SRC_REGISTRATION_ICP_INTERNAL_HPP

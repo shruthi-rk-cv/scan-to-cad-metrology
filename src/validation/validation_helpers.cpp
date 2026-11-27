@@ -183,4 +183,20 @@ AutoRegistrationParameters make_baseline_auto_parameters(
     return p;
 }
 
+registration::AutoRegistrationParameters make_frozen_auto_parameters(
+    LocalRefinementMethod method, std::uint32_t ransac_seed, double kabsch_scale_mm) {
+    AutoRegistrationParameters p =
+        make_baseline_auto_parameters('A', method, ransac_seed, kabsch_scale_mm);
+    p.icp.correspondence.max_distance_mm = 6.0;
+    p.preprocessing.max_unsupported_exclusion_fraction = 0.10;
+    if (method == LocalRefinementMethod::EigenTrimmedPointToPoint) {
+        registration::TrimmedSettings ts{};
+        ts.retained_fraction = 0.90;
+        ts.min_retained_correspondences = 20;
+        p.trimmed = ts;
+        p.icp.rmse_increase_tolerance_mm = 0.15;
+    }
+    return p;
+}
+
 }  // namespace scan_to_cad::validation

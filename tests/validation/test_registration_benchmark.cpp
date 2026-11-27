@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -30,6 +31,7 @@
 
 #include <Eigen/Geometry>
 
+#include "cad/mesh_geometry.hpp"
 #include "registration/auto_registration.hpp"
 #include "registration/icp_eigen.hpp"
 #include "validation/benchmark_cases.hpp"
@@ -113,65 +115,164 @@ RigidTransform rotation_about_point(const Vector3d& axis, double angle, const Ve
 
 // ---- plan ---------------------------------------------------------------
 
-TEST(BenchmarkPlan, FinalMatrixCountsAreExactAndIdentifiersUnique) {
-    const BenchmarkPlan plan = make_benchmark_plan(BenchmarkSet::Final);
-    const PlanCounts n = count_plan(plan);
-    EXPECT_EQ(n.cases_a, 140u);   // 14 conditions x 2 fixtures x 5 replicates
-    EXPECT_EQ(n.cases_b, 240u);   // 12 conditions x 2 fixtures x 10 replicates
-    EXPECT_EQ(n.runs_a, 420u);    // x 3 methods
-    EXPECT_EQ(n.runs_b, 1440u);   // x 2 coarse configurations x 3 methods
-    EXPECT_EQ(n.runs_a + n.runs_b, 1860u);
-    EXPECT_TRUE(check_plan(plan).is_ok());
-    std::set<std::string> ids;
-    for (const CaseSpec& c : plan.cases) EXPECT_TRUE(ids.insert(c.case_id).second) << c.case_id;
-    // Identical generated cases across methods and coarse configurations: one
-    // case per (condition, fixture, replicate), shared by all its runs.
-    std::vector<std::size_t> runs_per_case(plan.cases.size(), 0);
-    for (const RunSpec& r : plan.runs) ++runs_per_case[r.case_index];
-    for (std::size_t i = 0; i < plan.cases.size(); ++i) {
-        EXPECT_EQ(runs_per_case[i],
-                  plan.cases[i].protocol == BenchmarkProtocol::LocalOptimizer ? 3u : 6u);
+TEST(BenchmarkPlan, PlansHaveTheApprovedCountsAndUniqueIdentifiers) {
+    struct Expect {
+        BenchmarkSet set;
+        std::size_t cases_a, runs_a, cases_b, runs_b;
+    };
+    const Expect expected[] = {
+        {BenchmarkSet::Smoke, 1, 4, 2, 2},
+        {BenchmarkSet::Nominal, 0, 0, 10, 10},
+        {BenchmarkSet::Comparative, 8, 32, 4, 12},
+        {BenchmarkSet::Boundary, 0, 0, 84, 84}};
+    std::size_t total = 0;
+    for (const Expect& e : expected) {
+        const BenchmarkPlan plan = make_benchmark_plan(e.set);
+        const PlanCounts n = count_plan(plan);
+        EXPECT_EQ(n.cases_a, e.cases_a) << benchmark_set_name(e.set);
+        EXPECT_EQ(n.runs_a, e.runs_a) << benchmark_set_name(e.set);
+        EXPECT_EQ(n.cases_b, e.cases_b) << benchmark_set_name(e.set);
+        EXPECT_EQ(n.runs_b, e.runs_b) << benchmark_set_name(e.set);
+        EXPECT_TRUE(check_plan(plan).is_ok()) << benchmark_set_name(e.set);
+        std::set<std::string> ids;
+        for (const CaseSpec& c : plan.cases) EXPECT_TRUE(ids.insert(c.case_id).second) << c.case_id;
+        for (const RunSpec& r : plan.runs) {
+            const bool a = plan.cases[r.case_index].protocol == BenchmarkProtocol::LocalOptimizer;
+            EXPECT_EQ(r.coarse_config, a ? '-' : 'A');  // the frozen coarse configuration
+        }
+        if (e.set != BenchmarkSet::Smoke) total += n.runs_a + n.runs_b;
+    }
+    EXPECT_EQ(total, 138u);  // nominal 10 + comparative 44 + boundary 84
+}
+
+TEST(BenchmarkPlan, DevelopmentPlansUseOnlyTheUnselectedReplicatesAndIntendedPoses) {
+    for (BenchmarkSet set : {BenchmarkSet::Nominal, BenchmarkSet::Comparative, BenchmarkSet::Boundary}) {
+        for (const CaseSpec& c : make_benchmark_plan(set).cases) {
+            EXPECT_EQ(c.split, BenchmarkSplit::Development) << c.case_id;
+            // Replicates 0-4 are the cases the configuration was selected on.
+            EXPECT_GE(c.replicate, 5u) << c.case_id;
+            EXPECT_LE(c.replicate, 9u) << c.case_id;
+            EXPECT_EQ(c.pose_theta_max_rad, kIntendedPoseThetaMaxRad);
+            EXPECT_EQ(c.pose_t_max_mm, 25.0);
+        }
+    }
+    EXPECT_NEAR(kIntendedPoseThetaMaxRad, 90.0 * 3.14159265358979323846 / 180.0, 1e-15);
+    const BenchmarkPlan boundary = make_benchmark_plan(BenchmarkSet::Boundary);
+    std::map<std::string, std::size_t> per_condition;
+    for (const CaseSpec& c : boundary.cases) {
+        ++per_condition[c.condition_id];
+        EXPECT_LE(c.outlier_fraction, 0.15);  // no 30% condition
+    }
+    EXPECT_EQ(per_condition.size(), 14u);
+    for (const auto& kv : per_condition) EXPECT_EQ(kv.second, 6u) << kv.first;  // 2 fixtures x 3
+    // The noise levels include 0.005 mm and the combinations are defined cells.
+    EXPECT_EQ(per_condition.count("noise_0p005"), 1u);
+    for (const char* id : {"comb_intended", "comb_boundary", "comb_severe", "cov_support_face",
+                           "cov_single_view", "n_1500", "n_24000", "outl_0p15"}) {
+        EXPECT_EQ(per_condition.count(id), 1u) << id;
     }
 }
 
-TEST(BenchmarkPlan, SmokeAndDevelopmentPlansAreConsistent) {
-    const PlanCounts s = count_plan(make_benchmark_plan(BenchmarkSet::Smoke));
-    EXPECT_EQ(s.cases_a, 3u);
-    EXPECT_EQ(s.cases_b, 2u);
-    EXPECT_EQ(s.runs_a, 9u);
-    EXPECT_EQ(s.runs_b, 12u);
-    const BenchmarkPlan dev = make_benchmark_plan(BenchmarkSet::Development);
-    EXPECT_TRUE(check_plan(dev).is_ok());
-    const PlanCounts d = count_plan(dev);
-    EXPECT_EQ(d.cases_a, 25u);  // 5 conditions x 5 replicates, L-prism
-    EXPECT_EQ(d.runs_a, 25u * 17u);
-    for (const CaseSpec& c : dev.cases) EXPECT_EQ(c.split, BenchmarkSplit::Development);
+TEST(BenchmarkPlan, ComparativeCasesAreMatchedAcrossMethodsAndTheNominalCheckpoint) {
+    const BenchmarkPlan nominal = make_benchmark_plan(BenchmarkSet::Nominal);
+    const BenchmarkPlan comp = make_benchmark_plan(BenchmarkSet::Comparative);
+    std::set<std::string> nominal_ids;
+    for (const CaseSpec& c : nominal.cases) nominal_ids.insert(c.case_id);
+    std::map<std::size_t, std::set<LocalRefinementMethod>> methods;
+    for (const RunSpec& r : comp.runs) methods[r.case_index].insert(r.method);
+    for (std::size_t i = 0; i < comp.cases.size(); ++i) {
+        const CaseSpec& c = comp.cases[i];
+        if (c.protocol == BenchmarkProtocol::AutomaticPipeline) {
+            // The same cases (identifiers and seeds) as the nominal checkpoint,
+            // which holds the frozen method's run; the other three are added.
+            EXPECT_TRUE(nominal_ids.count(c.case_id)) << c.case_id;
+            EXPECT_EQ(methods[i].size(), 3u);
+            EXPECT_EQ(methods[i].count(LocalRefinementMethod::EigenTrimmedPointToPoint), 0u);
+        } else {
+            EXPECT_EQ(methods[i].size(), 4u) << c.case_id;  // one initial pose, four methods
+            EXPECT_EQ(c.init_rotation_rad, 10.0 * 3.14159265358979323846 / 180.0);
+            EXPECT_EQ(c.init_centroid_translation_mm, 6.0);
+        }
+    }
 }
 
-TEST(BenchmarkPlan, CheckPlanRejectsDuplicatesAndInconsistentRuns) {
-    BenchmarkPlan plan = make_benchmark_plan(BenchmarkSet::Smoke);
-    BenchmarkPlan dup = plan;
-    dup.cases[1].case_id = dup.cases[0].case_id;
-    EXPECT_FALSE(check_plan(dup).is_ok());
-    BenchmarkPlan dup_run = plan;
-    dup_run.runs.push_back(dup_run.runs.front());
-    EXPECT_FALSE(check_plan(dup_run).is_ok());
-    BenchmarkPlan bad = plan;
-    bad.runs.front().coarse_config = 'A';  // Protocol A run with a coarse config
-    EXPECT_FALSE(check_plan(bad).is_ok());
+namespace {
+std::set<std::uint64_t> seed_values(const CaseSeeds& s) {
+    return {s.cad, s.scan, s.noise, s.outlier, s.pose, s.init, s.ransac};
+}
+}  // namespace
+
+TEST(BenchmarkPlan, EvaluationSeedsAvoidTheSelectionCasesAndOtherBlocks) {
+    // Matched reuse of a replicate across conditions, methods and fixtures is
+    // intended (common random numbers); only distinct replicates and blocks
+    // must not share a value.
+    std::map<std::uint32_t, std::set<std::uint64_t>> by_replicate;
+    for (BenchmarkSet set : {BenchmarkSet::Nominal, BenchmarkSet::Comparative, BenchmarkSet::Boundary}) {
+        for (const CaseSpec& c : make_benchmark_plan(set).cases) {
+            const std::set<std::uint64_t> v = seed_values(c.seeds);
+            EXPECT_EQ(v.size(), 7u) << c.case_id;  // the seven streams of a case differ
+            EXPECT_EQ(c.seeds.cad, derive_case_seeds(c.split, c.replicate).cad) << c.case_id;
+            by_replicate[c.replicate].insert(v.begin(), v.end());
+        }
+    }
+    for (auto a = by_replicate.begin(); a != by_replicate.end(); ++a) {
+        for (auto b = std::next(a); b != by_replicate.end(); ++b) {
+            for (std::uint64_t x : a->second) EXPECT_EQ(b->second.count(x), 0u) << x;
+        }
+    }
+    // Disjoint from the smoke plan, from the selection replicates 0-4 of the
+    // development block and from the earlier evaluation blocks (20000, and the
+    // reserved 30000), ten replicates of seven streams each.
+    std::set<std::uint64_t> other;
+    for (const CaseSpec& c : make_benchmark_plan(BenchmarkSet::Smoke).cases) {
+        const std::set<std::uint64_t> v = seed_values(c.seeds);
+        other.insert(v.begin(), v.end());
+    }
+    for (std::uint64_t rep = 0; rep < 5; ++rep) {
+        for (std::uint64_t stream = 1; stream <= 7; ++stream) other.insert(10000ull + 1000ull * rep + stream);
+    }
+    for (const std::uint64_t base : {20000ull, 30000ull}) {
+        for (std::uint64_t rep = 0; rep < 10; ++rep) {
+            for (std::uint64_t stream = 1; stream <= 7; ++stream) {
+                other.insert(base + 1000ull * rep + stream);
+            }
+        }
+    }
+    for (const auto& kv : by_replicate) {
+        for (std::uint64_t x : kv.second) EXPECT_EQ(other.count(x), 0u) << x;
+    }
 }
 
 TEST(BenchmarkPlan, SeedsFollowTheDeclaredScheme) {
-    const CaseSeeds s = derive_case_seeds(BenchmarkSplit::Final, 3);
-    EXPECT_EQ(s.cad, 20000u + 3000u + 1u);
-    EXPECT_EQ(s.scan, 20000u + 3000u + 2u);
-    EXPECT_EQ(s.noise, 20000u + 3000u + 3u);
-    EXPECT_EQ(s.outlier, 20000u + 3000u + 4u);
-    EXPECT_EQ(s.pose, 20000u + 3000u + 5u);
-    EXPECT_EQ(s.init, 20000u + 3000u + 6u);
-    EXPECT_EQ(s.ransac, 20000u + 3000u + 7u);
+    const CaseSeeds s = derive_case_seeds(BenchmarkSplit::Development, 7);
+    EXPECT_EQ(s.cad, 10000u + 7000u + 1u);
+    EXPECT_EQ(s.scan, 10000u + 7000u + 2u);
+    EXPECT_EQ(s.noise, 10000u + 7000u + 3u);
+    EXPECT_EQ(s.outlier, 10000u + 7000u + 4u);
+    EXPECT_EQ(s.pose, 10000u + 7000u + 5u);
+    EXPECT_EQ(s.init, 10000u + 7000u + 6u);
+    EXPECT_EQ(s.ransac, 10000u + 7000u + 7u);
     EXPECT_EQ(derive_case_seeds(BenchmarkSplit::Smoke, 0).cad, 90001u);
-    EXPECT_EQ(derive_case_seeds(BenchmarkSplit::Development, 0).cad, 10001u);
+}
+
+TEST(BenchmarkPlan, CheckPlanRejectsDuplicatesAndInconsistentRuns) {
+    BenchmarkPlan p = make_benchmark_plan(BenchmarkSet::Smoke);
+    ASSERT_TRUE(check_plan(p).is_ok());
+    BenchmarkPlan dup = p;
+    dup.runs.push_back(dup.runs.front());
+    EXPECT_FALSE(check_plan(dup).is_ok());
+    BenchmarkPlan same_id = p;
+    same_id.cases[1].case_id = same_id.cases[0].case_id;
+    EXPECT_FALSE(check_plan(same_id).is_ok());
+    BenchmarkPlan coarse_a = p;
+    coarse_a.runs[0].coarse_config = 'A';  // Protocol A run with a coarse config
+    EXPECT_FALSE(check_plan(coarse_a).is_ok());
+    BenchmarkPlan coarse_b = p;
+    coarse_b.runs.back().coarse_config = 'B';  // only the frozen configuration A
+    EXPECT_FALSE(check_plan(coarse_b).is_ok());
+    BenchmarkPlan bad_pose = p;
+    bad_pose.cases[0].pose_theta_max_rad = 0.0;
+    EXPECT_FALSE(check_plan(bad_pose).is_ok());
 }
 
 // ---- case generation ----------------------------------------------------
@@ -221,7 +322,7 @@ TEST(BenchmarkCases, CountsAreDistinguishedAndConsistent) {
 
 TEST(BenchmarkCases, ViewDirectionIsRecordedInBothFramesAndRelatedByTheTruePose) {
     const CaseSpec spec = make_spec(BenchmarkProtocol::AutomaticPipeline, BenchmarkFixture::LPrism,
-                                    1500, 0.0, 0.0, ViewKind::CadAxis, 2);
+                                    1500, 0.0, 0.0, ViewKind::CadOblique, 2);
     const GeneratedCase g = generate(spec);
     const HarnessTruth& t = g.truth;
     EXPECT_NEAR(t.view_direction_cad.norm(), 1.0, 1e-15);
@@ -236,6 +337,63 @@ TEST(BenchmarkCases, ViewDirectionIsRecordedInBothFramesAndRelatedByTheTruePose)
                                                ViewKind::Disabled));
     EXPECT_FALSE(d.truth.realization.nominal_facing_area_fraction.has_value());
     EXPECT_EQ(d.truth.realization.visible_count, 1500u);
+}
+
+TEST(BenchmarkCases, SupportFaceRemovalKeepsTheDensityDropsTheMinimumZFaceAndRecordsCoverage) {
+    const CaseSpec spec = make_spec(BenchmarkProtocol::AutomaticPipeline, BenchmarkFixture::Box,
+                                    6000, 0.0, 0.01, ViewKind::SupportFaceRemoved, 3);
+    const GeneratedCase g = generate(spec);
+    const HarnessTruth& t = g.truth;
+    // Box 40 x 25 x 10 mm: the minimum-z face is 40 x 25 of a total area of
+    // 2 (1000 + 400 + 250) = 3300 mm^2.
+    EXPECT_NEAR(t.coverage_area_fraction, 2300.0 / 3300.0, 1e-12);
+    // Same sampling density: the scan holds the retained area fraction of the
+    // samples, no sample is removed by the visibility model, and outliers are
+    // a fraction of the retained inliers.
+    const std::size_t expected = static_cast<std::size_t>(std::llround(2300.0 / 3300.0 * 6000.0));
+    EXPECT_EQ(t.realization.sample_count, expected);
+    EXPECT_EQ(t.realization.visible_count, expected);
+    EXPECT_EQ(t.realization.removed_by_visibility, 0u);
+    EXPECT_NEAR(t.realization.realized_outlier_fraction, 0.01, 1e-3);
+    EXPECT_EQ(g.inputs.cad_mm.size(), 6000u);  // the CAD target is the full surface
+    // The whole-part evaluation set covers the complete surface (including the
+    // support face); the visible set does not contain it.
+    EXPECT_EQ(t.eval_whole_part.size(), 6000u);
+    MeshBounds b;
+    ASSERT_TRUE(mesh_bounds(fixtures().box.mesh, b).is_ok());
+    std::size_t whole_on_support = 0, visible_on_support = 0;
+    for (const Vector3d& p : t.eval_whole_part) {
+        if (t.T_scan_to_cad_true.apply(p).z() < b.min_mm.z() + 1e-6) ++whole_on_support;
+    }
+    for (const Vector3d& p : t.eval_visible) {
+        if (t.T_scan_to_cad_true.apply(p).z() < b.min_mm.z() + 1e-6) ++visible_on_support;
+    }
+    EXPECT_GT(whole_on_support, 1000u);  // about 30 percent of 6000 samples
+    EXPECT_EQ(visible_on_support, 0u);
+    // Full coverage records a fraction of one; the oblique view its facing-area
+    // fraction.
+    EXPECT_EQ(generate(make_spec(BenchmarkProtocol::AutomaticPipeline, BenchmarkFixture::Box, 1500,
+                                 0.0, 0.0, ViewKind::Disabled)).truth.coverage_area_fraction, 1.0);
+    const GeneratedCase o = generate(make_spec(BenchmarkProtocol::AutomaticPipeline,
+                                               BenchmarkFixture::Box, 1500, 0.0, 0.0,
+                                               ViewKind::CadOblique));
+    EXPECT_NEAR(o.truth.coverage_area_fraction, 0.5, 1e-12);  // three of six faces by area
+}
+
+TEST(BenchmarkCases, SampledPosesStayWithinTheDeclaredRange) {
+    for (std::uint32_t rep = 0; rep < 20; ++rep) {
+        const CaseSpec spec = make_spec(BenchmarkProtocol::AutomaticPipeline,
+                                        BenchmarkFixture::LPrism, 300, 0.0, 0.0,
+                                        ViewKind::Disabled, rep);
+        ASSERT_EQ(spec.pose_theta_max_rad, kIntendedPoseThetaMaxRad);
+        const GeneratedCase g = generate(spec);
+        const Eigen::AngleAxisd aa(g.truth.T_scan_to_cad_true.rotation());
+        EXPECT_LE(aa.angle(), kIntendedPoseThetaMaxRad + 1e-12) << rep;
+        for (int k = 0; k < 3; ++k) {
+            EXPECT_LE(std::abs(g.truth.T_scan_to_cad_true.translation_mm()[k]),
+                      kIntendedPoseTranslationMaxMm) << rep;
+        }
+    }
 }
 
 TEST(BenchmarkCases, EvaluationSetsExcludeOutliersAndNoiseAndWholePartContainsVisible) {
@@ -649,30 +807,80 @@ TEST(BenchmarkConfig, BaselineValuesAreThoseOfTheExistingValidation) {
     EXPECT_NEAR(b.icp.rmse_increase_tolerance_mm, 100.0 * 2.220446049250313e-16 * 123.0, 1e-30);
 }
 
+TEST(BenchmarkConfig, FrozenConfigurationIsPinnedValueByValue) {
+    using registration::LocalRefinementMethod;
+    const double scale = 123.0;
+    const auto t = make_frozen_auto_parameters(LocalRefinementMethod::EigenTrimmedPointToPoint, 7, scale);
+    // Global stage: FPFH + RANSAC at a 3 mm voxel, coarse configuration A.
+    EXPECT_EQ(t.preprocessing.voxel_size_mm, 3.0);
+    EXPECT_EQ(t.global.voxel_size_mm, 3.0);
+    EXPECT_EQ(t.preprocessing.normal_radius_factor * t.preprocessing.voxel_size_mm, 7.5);
+    EXPECT_EQ(t.preprocessing.fpfh_radius_factor * t.preprocessing.voxel_size_mm, 15.0);
+    EXPECT_EQ(t.preprocessing.normal_max_nn, 50u);
+    EXPECT_EQ(t.preprocessing.fpfh_max_nn, 300u);
+    EXPECT_EQ(t.preprocessing.min_downsampled_points, 20u);
+    EXPECT_EQ(t.preprocessing.rank_relative_tolerance, 0.01);
+    EXPECT_EQ(t.preprocessing.rank_absolute_tolerance, 0.01);
+    EXPECT_EQ(t.preprocessing.orientation_ambiguity_abs_cos, 0.05);
+    ASSERT_TRUE(t.preprocessing.max_unsupported_exclusion_fraction.has_value());
+    EXPECT_EQ(*t.preprocessing.max_unsupported_exclusion_fraction, 0.10);
+    EXPECT_EQ(t.global.max_inlier_rmse_mm, 1.5);
+    EXPECT_EQ(t.global.ransac_distance_factor, 1.5);
+    EXPECT_EQ(t.global.evaluation_distance_factor, 1.0);
+    EXPECT_EQ(t.global.edge_length_similarity, 0.9);
+    EXPECT_EQ(t.global.sample_size, 3u);
+    EXPECT_EQ(t.global.max_iterations, 100000u);
+    EXPECT_EQ(t.global.confidence, 0.999);
+    EXPECT_EQ(t.global.min_mutual_correspondences, 20u);
+    EXPECT_EQ(t.global.min_geometric_correspondences, 20u);
+    EXPECT_EQ(t.global.min_fitness, 0.5);
+    EXPECT_EQ(t.global.kabsch.tau_rel, 1e-3);
+    EXPECT_EQ(t.global.kabsch.tau_abs, 1e-6);
+    EXPECT_EQ(t.global.kabsch.coordinate_scale_mm, 100.0);
+    EXPECT_EQ(t.global.kabsch.rotation_tolerance, 1e-12);
+    EXPECT_EQ(t.global.seed, 7u);
+    // Local stage.
+    EXPECT_EQ(t.icp.correspondence.max_distance_mm, 6.0);
+    EXPECT_EQ(t.icp.correspondence.min_correspondences, 3u);
+    EXPECT_EQ(t.icp.max_iterations, 1000u);
+    EXPECT_EQ(t.icp.rotation_threshold_rad, 1e-8);
+    EXPECT_EQ(t.icp.translation_threshold_mm, 1e-6);
+    EXPECT_EQ(t.icp.min_fitness, 0.5);
+    EXPECT_EQ(t.icp.max_inlier_rmse_mm, 2.0);
+    EXPECT_EQ(t.icp.max_translation_from_initial_mm, 100.0);
+    EXPECT_EQ(t.icp.max_rotation_from_initial_rad, 1.0);
+    EXPECT_EQ(t.icp.kabsch.tau_rel, 1e-3);
+    EXPECT_EQ(t.icp.kabsch.tau_abs, 1e-3);
+    EXPECT_EQ(t.icp.kabsch.coordinate_scale_mm, scale);
+    EXPECT_EQ(t.icp.kabsch.rotation_tolerance, 1e-12);
+    // Selected method: trimmed point-to-point ICP.
+    ASSERT_TRUE(t.trimmed.has_value());
+    EXPECT_EQ(t.trimmed->retained_fraction, 0.90);
+    EXPECT_EQ(t.trimmed->min_retained_correspondences, 20u);
+    EXPECT_EQ(t.icp.rmse_increase_tolerance_mm, 0.15);
+    EXPECT_FALSE(t.point_to_plane.has_value());
+    // The other retained methods share the global stage, the exclusion and the
+    // correspondence distance (matched configurations).
+    for (LocalRefinementMethod m : {LocalRefinementMethod::EigenPointToPoint,
+                                    LocalRefinementMethod::Open3dPointToPoint,
+                                    LocalRefinementMethod::Open3dPointToPlane}) {
+        const auto o = make_frozen_auto_parameters(m, 7, scale);
+        EXPECT_FALSE(o.trimmed.has_value());
+        EXPECT_EQ(o.icp.correspondence.max_distance_mm, 6.0);
+        EXPECT_EQ(*o.preprocessing.max_unsupported_exclusion_fraction, 0.10);
+        EXPECT_EQ(o.global.max_inlier_rmse_mm, 1.5);
+        EXPECT_EQ(o.global.voxel_size_mm, 3.0);
+        EXPECT_EQ(o.point_to_plane.has_value(), m == LocalRefinementMethod::Open3dPointToPlane);
+    }
+    EXPECT_EQ(make_frozen_auto_parameters(LocalRefinementMethod::Open3dPointToPlane, 7, scale)
+                  .icp.rmse_increase_tolerance_mm, 3.0 / 20.0);
+}
+
 // ---- runs ---------------------------------------------------------------
 
-// The mini plan: smoke Protocol A baseline L-prism case (3 methods) and the
-// smoke Protocol B baseline case 0 under coarse configuration B (3 methods).
-BenchmarkPlan mini_plan() {
-    const BenchmarkPlan smoke = make_benchmark_plan(BenchmarkSet::Smoke);
-    BenchmarkPlan p;
-    std::size_t ia = 0, ib = 0;
-    for (std::size_t i = 0; i < smoke.cases.size(); ++i) {
-        if (smoke.cases[i].case_id == "A_smoke_l_prism_base_r00") ia = i;
-        if (smoke.cases[i].case_id == "B_smoke_l_prism_base_r00") ib = i;
-    }
-    p.cases = {smoke.cases[ia], smoke.cases[ib]};
-    for (RunSpec r : smoke.runs) {
-        if (r.case_index == ia) {
-            r.case_index = 0;
-            p.runs.push_back(r);
-        } else if (r.case_index == ib && r.coarse_config == 'B') {
-            r.case_index = 1;
-            p.runs.push_back(r);
-        }
-    }
-    return p;
-}
+// The mini plan: the smoke plan (one controlled Protocol A case with four
+// methods and the automatic pipeline on both fixtures).
+BenchmarkPlan mini_plan() { return make_benchmark_plan(BenchmarkSet::Smoke); }
 
 class BenchmarkRuns : public ::testing::Test {
 protected:
@@ -748,18 +956,20 @@ TEST_F(BenchmarkRuns, InputsAndInitialisationAreIdenticalAcrossMethods) {
         cad[r.get("case_id")].insert(r.get("cad_input_hash"));
         init[r.get("case_id")].insert(r.get("local_init_hash"));
     }
-    ASSERT_EQ(scan.size(), 2u);
+    ASSERT_EQ(scan.size(), 3u);
     for (const auto& kv : scan) EXPECT_EQ(kv.second.size(), 1u) << kv.first;
     for (const auto& kv : cad) EXPECT_EQ(kv.second.size(), 1u) << kv.first;
     for (const auto& kv : init) EXPECT_EQ(kv.second.size(), 1u) << kv.first;
     // Protocol A carries the controlled initialisation, Protocol B none.
-    EXPECT_NE(*init["A_smoke_l_prism_base_r00"].begin(), kNotAvailable);
-    EXPECT_EQ(*init["B_smoke_l_prism_base_r00"].begin(), kNotAvailable);
+    EXPECT_NE(*init["A_smoke_l_prism_nominal_r00"].begin(), kNotAvailable);
+    EXPECT_EQ(*init["B_smoke_l_prism_nominal_r00"].begin(), kNotAvailable);
+    EXPECT_EQ(*init["B_smoke_box_nominal_r00"].begin(), kNotAvailable);
     std::set<std::string> methods;
     for (const RunRecord& r : *first_) {
         if (r.get("protocol") == "A_local") methods.insert(r.get("method"));
         // The configuration actually used is recorded, not assumed.
-        EXPECT_EQ(r.get("icp_correspondence_distance_mm"), "12");
+        EXPECT_EQ(r.get("icp_correspondence_distance_mm"), "6");
+        EXPECT_EQ(r.get("config_id"), "frozen");
         EXPECT_EQ(r.get("icp_max_iterations"), "1000");
         if (r.get("protocol") == "A_local") {
             EXPECT_FALSE(r.is_na("init_rotation_requested_rad"));
@@ -777,11 +987,12 @@ TEST_F(BenchmarkRuns, InputsAndInitialisationAreIdenticalAcrossMethods) {
             EXPECT_TRUE(r.is_na("init_seed"));
             EXPECT_TRUE(r.is_na("init_rotation_requested_rad"));
             EXPECT_TRUE(r.is_na("init_rotation_axis_x"));
-            EXPECT_EQ(r.get("coarse_config"), "B");
+            EXPECT_EQ(r.get("coarse_config"), "A");
+            EXPECT_EQ(r.get("method"), "eigen_trimmed_point_to_point");
             EXPECT_FALSE(r.is_na("ransac_seed"));
         }
     }
-    EXPECT_EQ(methods.size(), 3u);
+    EXPECT_EQ(methods.size(), 4u);
 }
 
 TEST_F(BenchmarkRuns, TimingColumnsSeparateOptimizerNormalsAndTotal) {
@@ -842,16 +1053,99 @@ TEST_F(BenchmarkRuns, FilesAreWrittenWithMatchingRowsAndCompletionMarker) {
     // An existing output root is refused (nothing is overwritten).
     std::vector<RunRecord> again;
     EXPECT_FALSE(run_plan(*plan_, fixtures(), RunContext{}, *out_root_, again).is_ok());
+    // The configured backend thread limit is recorded for every run (both
+    // protocols) and agrees with the manifest; no observed count is claimed.
+    {
+        std::ifstream mf0(root / "manifest.json");
+        const std::string m0((std::istreambuf_iterator<char>(mf0)), std::istreambuf_iterator<char>());
+        const std::string key = "\"backend_max_threads_configured\": ";
+        const std::size_t pos = m0.find(key);
+        ASSERT_NE(pos, std::string::npos);
+        const std::string configured = m0.substr(pos + key.size(), m0.find(',', pos) - pos - key.size());
+        ASSERT_FALSE(configured.empty());
+        for (const RunRecord& r : *first_) {
+            EXPECT_EQ(r.get("backend_max_threads"), configured) << r.get("run_id");
+        }
+        EXPECT_EQ(m0.find("observed_process_threads"), std::string::npos);
+        const std::vector<std::string>& cc = benchmark_columns();
+        EXPECT_EQ(std::count(cc.begin(), cc.end(), std::string("backend_max_threads")), 1);
+    }
     // The manifest records the actual configuration values.
     std::ifstream mf(root / "manifest.json");
     const std::string manifest((std::istreambuf_iterator<char>(mf)), std::istreambuf_iterator<char>());
     for (const char* needle :
-         {"\"icp.correspondence.max_distance_mm\": \"12\"", "\"icp.max_iterations\": \"1000\"",
+         {"\"icp.correspondence.max_distance_mm\": \"6\"", "\"icp.max_iterations\": \"1000\"",
           "\"icp.rmse_increase_tolerance_mm\": \"0.15\"", "\"global.max_inlier_rmse_mm\": \"1.5\"",
-          "\"global.max_inlier_rmse_mm\": \"3\"", "\"code_revision\": \"test-revision\"",
-          "\"omp_num_threads_env\"", "rot180_about_bbox_x", "\"set\": \"mini\"",
-          "not validated industrial scanner", "facing-only", "whole-part"}) {
+          "\"trimmed.retained_fraction\": \"0.9\"",
+          "\"preprocessing.max_unsupported_exclusion_fraction\": \"0.1\"",
+          "\"code_revision\": \"test-revision\"",
+          "\"omp_num_threads_env\"", "\"open3d_version\": \"", "open3d_version_provenance",
+          "configure time", "backend_max_threads_configured", "\"observed_worker_threads\": "
+          "\"not measured", "rot180_about_bbox_x", "\"set\": \"mini\"",
+          "not validated industrial scanner", "facing-only", "not ray-cast occlusion",
+          "SUPPORT_FACE_REMOVED", "whole-part"}) {
         EXPECT_NE(manifest.find(needle), std::string::npos) << needle;
+    }
+}
+
+TEST_F(BenchmarkRuns, TrimmedRunsRecordTheirConfigurationAndFiniteDiagnostics) {
+    const RunRecord* trimmed_a = nullptr;
+    const RunRecord* eigen_a = nullptr;
+    for (const RunRecord& r : *first_) {
+        if (r.get("protocol") != "A_local") continue;
+        if (r.get("method") == "eigen_trimmed_point_to_point") trimmed_a = &r;
+        if (r.get("method") == "eigen_point_to_point") eigen_a = &r;
+    }
+    ASSERT_NE(trimmed_a, nullptr);
+    ASSERT_NE(eigen_a, nullptr);
+    const RunRecord& tr = *trimmed_a;
+    EXPECT_EQ(std::stod(tr.get("robust_retained_fraction_requested")), 0.9);
+    EXPECT_EQ(tr.get("robust_min_retained_correspondences"), "20");
+    EXPECT_EQ(std::stod(tr.get("icp_rmse_increase_tolerance_mm")), 0.15);
+    EXPECT_EQ(std::stod(tr.get("icp_correspondence_distance_mm")), 6.0);
+    EXPECT_EQ(tr.get("trim_rejection_stage"), "none");
+    ASSERT_FALSE(tr.is_na("trim_final_retained_count"));
+    const double fit = std::stod(tr.get("final_fitness"));
+    const double ret_src = std::stod(tr.get("trim_final_retained_fraction_of_source"));
+    const double ret_acc = std::stod(tr.get("trim_final_retained_fraction_of_accepted"));
+    EXPECT_NEAR(ret_src, ret_acc * fit, 1e-12);  // h/N = (h/M)(M/N): distinct denominators
+    EXPECT_LE(ret_acc, 1.0);
+    // The other methods carry no trimmed configuration columns.
+    EXPECT_TRUE(eigen_a->is_na("robust_retained_fraction_requested"));
+    EXPECT_TRUE(eigen_a->is_na("trim_rejection_stage"));
+    // CSV values are text with about 12 significant digits: relative comparison.
+    const double expected_tol = 100.0 * 2.220446049250313e-16 * std::stod(eigen_a->get("kabsch_scale_mm"));
+    EXPECT_NEAR(std::stod(eigen_a->get("icp_rmse_increase_tolerance_mm")), expected_tol,
+                1e-9 * expected_tol);
+    // Same inputs and initialisation for every method of the case.
+    EXPECT_EQ(tr.get("scan_input_hash"), eigen_a->get("scan_input_hash"));
+    EXPECT_EQ(tr.get("local_init_hash"), eigen_a->get("local_init_hash"));
+}
+
+TEST_F(BenchmarkRuns, ResultIntegrityIsRecordedForAcceptedAndRejectedRuns) {
+    // Numerical-domain bound (SPEC 15.1, which allows a different multiplier c
+    // with written justification): 1e-12, the rotation tolerance of
+    // RigidTransform and of the ICP stages, i.e. about 4500 eps. Fixture: the
+    // smoke runs; observed residuals of the final estimated rotation (an
+    // accumulation of up to 1000 incremental rotations) are up to 3.3e-14 here
+    // and up to 4.3e-14 over the 138 evaluation runs, so the safety factor is
+    // about 23. The default c = 100 (2.2e-14) is exceeded by that accumulation.
+    const double kOrthonormalityBound = 1e-12;
+    for (const RunRecord& r : *first_) {
+        const bool accepted = r.get("quality_gate_accepted") == "1";
+        if (accepted) {
+            EXPECT_EQ(r.get("transform_finite"), "1") << r.get("run_id");
+            EXPECT_LE(std::stod(r.get("transform_orthonormality_error")), kOrthonormalityBound)
+                << r.get("run_id");
+            EXPECT_LE(std::stod(r.get("transform_determinant_error")), kOrthonormalityBound)
+                << r.get("run_id");
+            EXPECT_TRUE(r.is_na("failure_result_unchanged"));
+        } else {
+            EXPECT_EQ(r.get("failure_result_unchanged"), "1") << r.get("run_id");
+            EXPECT_TRUE(r.is_na("transform_finite"));
+            EXPECT_NE(r.get("outcome"), "Success");
+            EXPECT_NE(r.get("failed_component"), "None");
+        }
     }
 }
 
@@ -859,15 +1153,15 @@ TEST(BenchmarkFailures, RejectedGlobalResultNeverInitialisesLocalRefinement) {
     // An unsatisfiable coarse RMSE gate: RANSAC candidates are rejected, so the
     // pipeline must stop before local refinement and no pose is evaluated.
     const BenchmarkPlan smoke = make_benchmark_plan(BenchmarkSet::Smoke);
-    const CaseSpec cs = smoke_case(smoke, "B_smoke_l_prism_base_r00");
+    const CaseSpec cs = smoke_case(smoke, "B_smoke_l_prism_nominal_r00");
     const GeneratedCase g = generate(cs);
     RunSpec rs;
     rs.coarse_config = 'A';
     rs.method = LocalRefinementMethod::EigenPointToPoint;
-    rs.variant.config_id = "coarse_gate_impossible";
-    rs.variant.coarse_max_inlier_rmse_mm = 1e-9;
+    auto params = make_frozen_auto_parameters(rs.method, cs.seeds.ransac, g.truth.kabsch_scale_mm);
+    params.global.max_inlier_rmse_mm = 1e-9;
     RunRecord rec;
-    ASSERT_TRUE(run_single(fixtures().lprism, g, cs, rs, RunContext{}, rec).is_ok());
+    ASSERT_TRUE(run_single_with(fixtures().lprism, g, cs, rs, params, RunContext{}, rec).is_ok());
     EXPECT_EQ(rec.get("outcome"), "GlobalRegistrationFailed");
     EXPECT_EQ(rec.get("failed_component"), "GlobalRegistration");
     EXPECT_EQ(rec.get("coarse_accepted"), "0");
@@ -881,6 +1175,7 @@ TEST(BenchmarkFailures, RejectedGlobalResultNeverInitialisesLocalRefinement) {
     EXPECT_TRUE(rec.is_na("coarse_rotation_error_rad"));
     EXPECT_TRUE(rec.is_na("final_rotation_error_rad"));
     EXPECT_FALSE(rec.is_na("message"));
+    EXPECT_EQ(rec.get("failure_result_unchanged"), "1");  // no usable transformation delivered
     std::string row;
     EXPECT_TRUE(serialize_csv_row(rec, row).is_ok());  // the failed run is exportable
 }
@@ -917,15 +1212,15 @@ TEST(BenchmarkFailures, ConvergedButGateRejectedRunKeepsDiagnosticsSeparate) {
     // An unsatisfiable final RMSE gate: the optimizer may converge, but the
     // result is not accepted and is never counted as a recovery.
     const BenchmarkPlan smoke = make_benchmark_plan(BenchmarkSet::Smoke);
-    const CaseSpec cs = smoke_case(smoke, "A_smoke_l_prism_base_r00");
+    const CaseSpec cs = smoke_case(smoke, "A_smoke_l_prism_nominal_r00");
     const GeneratedCase g = generate(cs);
     RunSpec rs;
     rs.coarse_config = '-';
     rs.method = LocalRefinementMethod::EigenPointToPoint;
-    rs.variant.config_id = "rmse_gate_impossible";
-    rs.variant.icp_max_inlier_rmse_mm = 1e-9;
+    auto params = make_frozen_auto_parameters(rs.method, 0u, g.truth.kabsch_scale_mm);
+    params.icp.max_inlier_rmse_mm = 1e-9;
     RunRecord rec;
-    ASSERT_TRUE(run_single(fixtures().lprism, g, cs, rs, RunContext{}, rec).is_ok());
+    ASSERT_TRUE(run_single_with(fixtures().lprism, g, cs, rs, params, RunContext{}, rec).is_ok());
     EXPECT_EQ(rec.get("quality_gate_accepted"), "0");
     EXPECT_EQ(rec.get("result_class"), "REJECTED");
     EXPECT_EQ(rec.get("outcome"), "LocalRefinementFailed");

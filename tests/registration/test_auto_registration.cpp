@@ -32,6 +32,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -482,6 +483,110 @@ TEST(AutoRegistrationFailure, PreprocessingFailuresNameTheFailingCloud) {
         EXPECT_FALSE(r.diag.global_ran);
         expect_unchanged(r.out);
     }
+}
+
+// Registration-only exclusion of unsupported scan points (SPEC §8.1, §11.2).
+// Three isolated points, each in its own voxel, are appended to the scan. They
+// are bounding-box corners of the cloud, inset by 0.01 mm, that lie more than
+// 10 mm from every cloud point (normal radius 7.5 mm), so the bounding box,
+// and therefore the voxel grid anchored at its minimum, is unchanged and the
+// points have no neighbour support.
+Points isolated_points(const Points& cloud) {
+    Vector3d lo = cloud[0], hi = cloud[0];
+    for (const Vector3d& p : cloud) {
+        lo = lo.cwiseMin(p);
+        hi = hi.cwiseMax(p);
+    }
+    Points out;
+    for (int m = 0; m < 8 && out.size() < 3; ++m) {
+        Vector3d c;
+        for (int k = 0; k < 3; ++k) {
+            c[k] = (m >> k & 1) ? hi[k] - 0.01 : lo[k] + 0.01;
+        }
+        double dmin = std::numeric_limits<double>::infinity();
+        for (const Vector3d& p : cloud) dmin = std::min(dmin, (p - c).norm());
+        if (dmin > 10.0) out.push_back(c);
+    }
+    return out;
+}
+
+TEST(AutoRegistrationExclusion, StrictPolicyRejectsAndCapRegistersWithOriginalScanPreserved) {
+    const Fixture& f = fixture();
+    Points pts = f.scan_pts;
+    const Points iso = isolated_points(f.scan_pts);
+    ASSERT_EQ(iso.size(), 3u);
+    for (const Vector3d& q : iso) pts.push_back(q);
+    PointCloud scan;
+    ASSERT_TRUE(PointCloud::from_points(pts, scan).is_ok());
+
+    auto strict = make_params(LocalRefinementMethod::EigenPointToPoint, kBoundA);
+    const PipelineRun rs = failing_run(scan, f.cad, strict);
+    EXPECT_EQ(rs.diag.outcome, AutoRegistrationOutcome::ScanPreprocessingFailed);
+    EXPECT_EQ(rs.diag.scan_preprocessing.outcome, PreprocessingOutcome::InsufficientGeometry);
+    expect_unchanged(rs.out);
+
+    auto corrected = strict;
+    corrected.preprocessing.max_unsupported_exclusion_fraction = 0.10;
+    PipelineRun r;
+    r.status = run_auto_registration(scan, f.cad, corrected, r.out, r.diag);
+    ASSERT_TRUE(r.status.is_ok()) << r.status.message();
+    const PreprocessingDiagnostics& sp = r.diag.scan_preprocessing;
+    EXPECT_EQ(sp.excluded_unsupported_count, 3u);
+    EXPECT_EQ(sp.downsampled_point_count, sp.excluded_unsupported_count + sp.retained_point_count);
+    // The CAD cloud is never subject to exclusion.
+    EXPECT_EQ(r.diag.cad_preprocessing.excluded_unsupported_count, 0u);
+    // Local ICP and the final assessment use the original, unfiltered scan.
+    EXPECT_EQ(r.diag.scan_input_count, 6003u);
+    EXPECT_EQ(r.diag.local_source_count, 6003u);
+    EXPECT_EQ(r.diag.final_assessment.evaluation->source_count, 6003u);
+    ASSERT_EQ(scan.size(), pts.size());
+    for (std::size_t i = 0; i < pts.size(); ++i) EXPECT_EQ(scan.point_mm(i), pts[i]);
+    // Pose accuracy against ground truth (test only), same criteria as above.
+    const RigidTransform& T = r.out.T_scan_to_cad_est;
+    EXPECT_LE(max_displacement(T, f.T_true), f.h);
+    EXPECT_LE(geodesic(T, f.T_true), f.h / f.L);
+}
+
+TEST(AutoRegistrationExclusion, CleanControlIsIdenticalWithExclusionEnabled) {
+    const Fixture& f = fixture();
+    const PipelineRun& base = cached(LocalRefinementMethod::EigenPointToPoint);
+    ASSERT_TRUE(base.status.is_ok());
+    auto p = make_params(LocalRefinementMethod::EigenPointToPoint, kBoundA);
+    p.preprocessing.max_unsupported_exclusion_fraction = 0.10;
+    const PipelineRun r = run_with(p);
+    ASSERT_TRUE(r.status.is_ok()) << r.status.message();
+    EXPECT_EQ(r.diag.scan_preprocessing.excluded_unsupported_count, 0u);
+    EXPECT_EQ(r.diag.scan_preprocessing.exclusion_passes, 0u);
+    // With no exclusion the pipeline is the strict pipeline. Bitwise equality
+    // holds with one Open3D thread; with several threads the reduction order
+    // may differ at rounding level, so the transforms are compared by maximum
+    // displacement of the scan points. Fixture: L-prism 6000/6000 samples,
+    // seed 101. Bound 1e-6 mm; observed residual 8.9e-14 mm (rounding on
+    // coordinates of order 1e2 mm), a safety factor above 1e7.
+    const double dev = max_displacement(r.out.T_scan_to_cad_est, base.out.T_scan_to_cad_est);
+    std::cout << "[residual] clean-control max displacement difference " << dev << " mm\n";
+    if (r.diag.global.backend_configured_max_threads == 1) {
+        EXPECT_EQ(r.out.T_scan_to_cad_est.homogeneous(),
+                  base.out.T_scan_to_cad_est.homogeneous());
+    }
+    EXPECT_LE(dev, 1e-6);
+    EXPECT_LE(max_displacement(r.out.T_scan_to_cad_est, f.T_true), f.h);
+}
+
+TEST(AutoRegistrationExclusion, CadCloudKeepsTheStrictPolicy) {
+    const Fixture& f = fixture();
+    Points pts = f.cad_pts;
+    const Points iso = isolated_points(f.cad_pts);
+    ASSERT_GE(iso.size(), 1u);
+    for (const Vector3d& q : iso) pts.push_back(q);
+    PointCloud cad;
+    ASSERT_TRUE(PointCloud::from_points(pts, cad).is_ok());
+    auto p = make_params(LocalRefinementMethod::EigenPointToPoint, kBoundA);
+    p.preprocessing.max_unsupported_exclusion_fraction = 0.10;
+    const PipelineRun r = failing_run(f.scan, cad, p);
+    EXPECT_EQ(r.diag.outcome, AutoRegistrationOutcome::CadPreprocessingFailed);
+    EXPECT_EQ(r.diag.cad_preprocessing.excluded_unsupported_count, 0u);
+    expect_unchanged(r.out);
 }
 
 TEST(AutoRegistrationFailure, GlobalRejectionStopsThePipeline) {

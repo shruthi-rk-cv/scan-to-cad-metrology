@@ -26,7 +26,8 @@
 //      Every point must have (a) at least 3 neighbours, and (b) a
 //      neighbourhood covariance of numerical rank >= 2 under the criterion
 //      below. Any failing point fails the whole call (first index reported);
-//      no point is removed and no fallback normal is accepted.
+//      no point is removed and no fallback normal is accepted. Optional
+//      exclusion of unsupported points: see "Unsupported-point exclusion".
 //   5. Validate each normal: finite and non-zero norm; normalise; verify
 //      | ||n|| - 1 | <= kUnitNormTolerance (documented below).
 //   6. Orient normals away from the centroid c of the downsampled points
@@ -92,8 +93,8 @@
 // Failure policy
 // --------------
 // Any point with insufficient geometric support or any unusable descriptor
-// fails the call. This strict policy may need reconsideration for noisy and
-// outlier-contaminated clouds. `out` is modified only on Success. The
+// fails the call (strict policy, the default; the optional exclusion below
+// relaxes it for unsupported points only). `out` is modified only on Success. The
 // diagnostics are fully reset at the start of every call and populated with
 // whatever was determined before the outcome.
 //
@@ -138,6 +139,10 @@ struct PreprocessingParameters {
     // Orientation ambiguity threshold on |cos| of the angle between the
     // normal and (p - c): finite, in [0, 1).
     double orientation_ambiguity_abs_cos;
+    // Optional registration-only exclusion of unsupported downsampled points
+    // (see "Unsupported-point exclusion"). Empty means the strict policy: any
+    // unsupported point fails the cloud. When set: finite, in [0, 1).
+    std::optional<double> max_unsupported_exclusion_fraction = std::nullopt;
 };
 
 // Registration representation of one cloud. points_mm[i], normals[i] and
@@ -192,6 +197,13 @@ struct PreprocessingDiagnostics {
     std::vector<std::size_t> orientation_ambiguous_indices;  // ascending
     // Smallest |cos| over points with |p - c| > 0; empty if none.
     std::optional<double> min_abs_orientation_cos;
+    // Unsupported-point exclusion (all zero under the strict policy).
+    // downsampled_point_count is the count BEFORE exclusion;
+    // downsampled = retained + excluded when exclusion is enabled.
+    std::size_t excluded_unsupported_count = 0;
+    std::size_t retained_point_count = 0;
+    double unsupported_exclusion_fraction = 0.0;  // excluded / downsampled
+    std::size_t exclusion_passes = 0;             // passes that removed points
 };
 
 // Prepares one cloud. Returns an error Status for every outcome other than
@@ -201,6 +213,30 @@ struct PreprocessingDiagnostics {
     const PointCloud& input_mm, const PreprocessingParameters& params,
     RegistrationCloud& out, PreprocessingDiagnostics& diagnostics);
 
+// Unsupported-point exclusion (optional, registration working cloud only)
+//
+// When PreprocessingParameters::max_unsupported_exclusion_fraction is set, the
+// downsampled cloud is processed in passes after step 3. In each pass the
+// neighbourhood support of step 4 is computed for ALL points of the current
+// retained cloud, and every point that has fewer than 3 neighbours or a
+// neighbourhood of numerical rank below 2 (the criteria of step 4, unchanged)
+// is removed simultaneously; support is then recomputed on the retained cloud.
+// Removal can therefore cascade. A pass that removes no point ends the loop;
+// each earlier pass removes at least one point, so there are at most as many
+// passes as downsampled points. A non-finite eigenvalue is never an exclusion
+// reason; it fails the cloud in the strict check.
+//
+// Cap: excluded / downsampled_point_count (the count after voxel downsampling
+// and before any exclusion; not a raw-scan outlier percentage) must not exceed
+// the configured value. Equality is permitted. The comparison is on the
+// double quotient, so a ratio that equals the decimal value of the cap passes.
+// Exceeding the cap, or retaining fewer than min_downsampled_points, is
+// InsufficientGeometry. The retained cloud then goes through the unchanged
+// strict check (step 4 onwards), so every retained point has the support and
+// valid normal required of the strict policy. Excluded points are voxel means
+// of the registration working cloud: they are not inspection points and do not
+// enter the SPEC §11.2 ledger. The input cloud is never modified.
+//
 // Normals-only estimation on an unmodified cloud (additive; used by the
 // point-to-plane target of the global-to-local pipeline, SPEC §8.1 step 5).
 //

@@ -29,7 +29,6 @@ const char* split_name(BenchmarkSplit s) {
     switch (s) {
         case BenchmarkSplit::Smoke: return "smoke";
         case BenchmarkSplit::Development: return "development";
-        case BenchmarkSplit::Final: return "final";
     }
     return "unknown";
 }
@@ -40,7 +39,7 @@ const char* view_kind_name(ViewKind v) {
     switch (v) {
         case ViewKind::Disabled: return "DISABLED";
         case ViewKind::CadOblique: return "CAD_OBLIQUE";
-        case ViewKind::CadAxis: return "CAD_AXIS_Z";
+        case ViewKind::SupportFaceRemoved: return "SUPPORT_FACE_REMOVED";
     }
     return "unknown";
 }
@@ -49,9 +48,7 @@ const char* fixture_file_name(BenchmarkFixture f) {
 }
 
 CaseSeeds derive_case_seeds(BenchmarkSplit split, std::uint32_t replicate) {
-    const std::uint64_t base = split == BenchmarkSplit::Smoke         ? 90000
-                               : split == BenchmarkSplit::Development ? 10000
-                                                                      : 20000;
+    const std::uint64_t base = split == BenchmarkSplit::Smoke ? 90000 : 10000;
     const std::uint64_t b = base + 1000ull * replicate;
     CaseSeeds s;
     s.cad = b + 1;
@@ -68,189 +65,151 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-struct Condition {
-    const char* id;
+// Imperfection levels of one case (the case-independent part of a condition).
+struct Levels {
     std::size_t n;
     double sigma;
     double outliers;
     ViewKind view;
-    const char* init;  // Protocol A level; ignored for B
 };
 
-struct InitLevel {
-    const char* name;
-    double rotation_deg;
-    double translation_mm;
+struct Condition {
+    const char* id;
+    Levels levels;
 };
-constexpr InitLevel kInitLevels[] = {
-    {"small", 3.0, 2.0}, {"medium", 10.0, 6.0}, {"large", 20.0, 12.0}};
 
-InitLevel init_level(const std::string& name) {
-    for (const InitLevel& l : kInitLevels) {
-        if (name == l.name) return l;
-    }
-    return kInitLevels[1];
-}
+// Controlled initial perturbation of Protocol A (rotation about the CAD
+// centroid in degrees, centroid translation in mm).
+constexpr double kInitRotationDeg = 10.0;
+constexpr double kInitTranslationMm = 6.0;
 
-std::vector<Condition> conditions(BenchmarkProtocol protocol) {
-    std::vector<Condition> c = {
-        {"base", 6000, 0.0, 0.0, ViewKind::Disabled, "medium"},
-        {"noise_0p05", 6000, 0.05, 0.0, ViewKind::Disabled, "medium"},
-        {"noise_0p2", 6000, 0.2, 0.0, ViewKind::Disabled, "medium"},
-        {"noise_0p5", 6000, 0.5, 0.0, ViewKind::Disabled, "medium"},
-        {"outl_0p05", 6000, 0.0, 0.05, ViewKind::Disabled, "medium"},
-        {"outl_0p15", 6000, 0.0, 0.15, ViewKind::Disabled, "medium"},
-        {"outl_0p30", 6000, 0.0, 0.30, ViewKind::Disabled, "medium"},
-        {"view_oblique", 6000, 0.0, 0.0, ViewKind::CadOblique, "medium"},
-        {"view_axis", 6000, 0.0, 0.0, ViewKind::CadAxis, "medium"},
-        {"n_1500", 1500, 0.0, 0.0, ViewKind::Disabled, "medium"},
-        {"n_24000", 24000, 0.0, 0.0, ViewKind::Disabled, "medium"},
-        {"combined", 6000, 0.2, 0.05, ViewKind::CadOblique, "medium"}};
-    if (protocol == BenchmarkProtocol::LocalOptimizer) {
-        c.push_back({"init_small", 6000, 0.0, 0.0, ViewKind::Disabled, "small"});
-        c.push_back({"init_large", 6000, 0.0, 0.0, ViewKind::Disabled, "large"});
-    }
-    return c;
-}
+constexpr Condition kNominal = {"nominal", {6000, 0.0, 0.0, ViewKind::Disabled}};
+constexpr Condition kOutliers5 = {"outl_0p05", {6000, 0.0, 0.05, ViewKind::Disabled}};
+
+// Operating-boundary screening cells (all Protocol B, frozen method). The three
+// combined conditions are defined explicitly and screened as combinations.
+constexpr Condition kBoundaryCells[] = {
+    {"noise_0p005", {6000, 0.005, 0.0, ViewKind::Disabled}},
+    {"noise_0p03", {6000, 0.03, 0.0, ViewKind::Disabled}},
+    {"noise_0p1", {6000, 0.1, 0.0, ViewKind::Disabled}},
+    {"outl_0p01", {6000, 0.0, 0.01, ViewKind::Disabled}},
+    {"outl_0p02", {6000, 0.0, 0.02, ViewKind::Disabled}},
+    {"outl_0p05", {6000, 0.0, 0.05, ViewKind::Disabled}},
+    {"outl_0p15", {6000, 0.0, 0.15, ViewKind::Disabled}},
+    {"cov_support_face", {6000, 0.0, 0.0, ViewKind::SupportFaceRemoved}},
+    {"cov_single_view", {6000, 0.0, 0.0, ViewKind::CadOblique}},
+    {"n_1500", {1500, 0.0, 0.0, ViewKind::Disabled}},
+    {"n_24000", {24000, 0.0, 0.0, ViewKind::Disabled}},
+    {"comb_intended", {6000, 0.03, 0.01, ViewKind::SupportFaceRemoved}},
+    {"comb_boundary", {6000, 0.1, 0.02, ViewKind::SupportFaceRemoved}},
+    {"comb_severe", {6000, 0.1, 0.05, ViewKind::CadOblique}}};
 
 std::size_t add_case(BenchmarkPlan& plan, BenchmarkProtocol protocol, BenchmarkSplit split,
-                     BenchmarkFixture fixture, const Condition& c, std::uint32_t replicate) {
+                     BenchmarkFixture fixture, const char* condition_id, const Levels& l,
+                     std::uint32_t replicate) {
     CaseSpec s;
     s.protocol = protocol;
     s.split = split;
     s.fixture = fixture;
-    s.condition_id = c.id;
+    s.condition_id = condition_id;
     s.replicate = replicate;
-    s.nominal_count = c.n;
-    s.noise_sigma_mm = c.sigma;
-    s.outlier_fraction = c.outliers;
-    s.view = c.view;
+    s.nominal_count = l.n;
+    s.noise_sigma_mm = l.sigma;
+    s.outlier_fraction = l.outliers;
+    s.view = l.view;
     if (protocol == BenchmarkProtocol::LocalOptimizer) {
-        const InitLevel l = init_level(c.init);
-        s.init_level = l.name;
-        s.init_rotation_rad = l.rotation_deg * kPi / 180.0;
-        s.init_centroid_translation_mm = l.translation_mm;
+        s.init_level = "controlled";
+        s.init_rotation_rad = kInitRotationDeg * kPi / 180.0;
+        s.init_centroid_translation_mm = kInitTranslationMm;
     }
     s.seeds = derive_case_seeds(split, replicate);
     char buf[32];
     std::snprintf(buf, sizeof buf, "_r%02u", replicate);
     s.case_id = std::string(protocol == BenchmarkProtocol::LocalOptimizer ? "A" : "B") + "_" +
-                split_name(split) + "_" + fixture_name(fixture) + "_" + c.id + buf;
+                split_name(split) + "_" + fixture_name(fixture) + "_" + condition_id + buf;
     plan.cases.push_back(std::move(s));
     return plan.cases.size() - 1;
 }
 
-constexpr LocalRefinementMethod kMethods[] = {LocalRefinementMethod::EigenPointToPoint,
-                                              LocalRefinementMethod::Open3dPointToPoint,
-                                              LocalRefinementMethod::Open3dPointToPlane};
+constexpr LocalRefinementMethod kFrozenMethod = LocalRefinementMethod::EigenTrimmedPointToPoint;
+constexpr LocalRefinementMethod kAllMethods[] = {
+    LocalRefinementMethod::EigenPointToPoint, LocalRefinementMethod::Open3dPointToPoint,
+    LocalRefinementMethod::Open3dPointToPlane, LocalRefinementMethod::EigenTrimmedPointToPoint};
+constexpr LocalRefinementMethod kOtherMethods[] = {LocalRefinementMethod::EigenPointToPoint,
+                                                   LocalRefinementMethod::Open3dPointToPoint,
+                                                   LocalRefinementMethod::Open3dPointToPlane};
+constexpr BenchmarkFixture kFixtures[] = {BenchmarkFixture::LPrism, BenchmarkFixture::Box};
 
-void add_runs_a(BenchmarkPlan& plan, std::size_t ci, const std::vector<MethodVariant>& variants) {
-    for (const MethodVariant& v : variants) {
-        for (LocalRefinementMethod m : kMethods) {
-            if (v.point_to_plane_rmse_increase_tolerance_mm &&
-                m != LocalRefinementMethod::Open3dPointToPlane) {
-                continue;  // the override concerns point-to-plane only
-            }
-            RunSpec r;
-            r.case_index = ci;
-            r.coarse_config = '-';
-            r.method = m;
-            r.variant = v;
-            plan.runs.push_back(r);
-        }
-    }
-}
-
-void add_runs_b(BenchmarkPlan& plan, std::size_t ci) {
-    for (char cfg : {'A', 'B'}) {
-        for (LocalRefinementMethod m : kMethods) {
-            RunSpec r;
-            r.case_index = ci;
-            r.coarse_config = cfg;
-            r.method = m;
-            plan.runs.push_back(r);
-        }
-    }
+void add_run(BenchmarkPlan& plan, std::size_t ci, LocalRefinementMethod m) {
+    RunSpec r;
+    r.case_index = ci;
+    r.coarse_config = plan.cases[ci].protocol == BenchmarkProtocol::LocalOptimizer ? '-' : 'A';
+    r.method = m;
+    plan.runs.push_back(r);
 }
 
 }  // namespace
 
+// Development replicates 5 to 9 only: replicates 0 to 4 are the cases on
+// which the registration configuration was selected.
 BenchmarkPlan make_benchmark_plan(BenchmarkSet set) {
     BenchmarkPlan plan;
-    const std::vector<MethodVariant> baseline = {MethodVariant{}};
-    if (set == BenchmarkSet::Smoke) {
-        const auto ca = conditions(BenchmarkProtocol::LocalOptimizer);
-        const auto cb = conditions(BenchmarkProtocol::AutomaticPipeline);
-        const auto find = [](const std::vector<Condition>& v, const char* id) -> const Condition& {
-            for (const Condition& c : v) {
-                if (std::string(c.id) == id) return c;
+    const BenchmarkProtocol B = BenchmarkProtocol::AutomaticPipeline;
+    const BenchmarkProtocol A = BenchmarkProtocol::LocalOptimizer;
+    switch (set) {
+        case BenchmarkSet::Smoke:
+            {
+                const std::size_t ci = add_case(plan, A, BenchmarkSplit::Smoke,
+                                                BenchmarkFixture::LPrism, kNominal.id,
+                                                kNominal.levels, 0);
+                for (LocalRefinementMethod m : kAllMethods) add_run(plan, ci, m);
             }
-            return v.front();
-        };
-        for (const auto& fc : {std::make_pair(BenchmarkFixture::LPrism, "base"),
-                               std::make_pair(BenchmarkFixture::LPrism, "combined"),
-                               std::make_pair(BenchmarkFixture::Box, "base")}) {
-            const std::size_t ci = add_case(plan, BenchmarkProtocol::LocalOptimizer,
-                                            BenchmarkSplit::Smoke, fc.first, find(ca, fc.second), 0);
-            add_runs_a(plan, ci, baseline);
-        }
-        for (std::uint32_t r = 0; r < 2; ++r) {
-            const std::size_t ci = add_case(plan, BenchmarkProtocol::AutomaticPipeline,
-                                            BenchmarkSplit::Smoke, BenchmarkFixture::LPrism,
-                                            find(cb, "base"), r);
-            add_runs_b(plan, ci);
-        }
-    } else if (set == BenchmarkSet::Development) {
-        // Sensitivity study of the correspondence distance, the final RMSE
-        // gate and the point-to-plane divergence tolerance; baseline values
-        // are never changed (the variants exist only inside the benchmark).
-        std::vector<MethodVariant> variants(1);
-        const auto add = [&](const char* id, std::optional<double> cd, std::optional<double> gate,
-                             std::optional<double> tol) {
-            MethodVariant v;
-            v.config_id = id;
-            v.correspondence_distance_mm = cd;
-            v.icp_max_inlier_rmse_mm = gate;
-            v.point_to_plane_rmse_increase_tolerance_mm = tol;
-            variants.push_back(v);
-        };
-        add("corr_6mm", 6.0, std::nullopt, std::nullopt);
-        add("corr_24mm", 24.0, std::nullopt, std::nullopt);
-        add("rmse_gate_1mm", std::nullopt, 1.0, std::nullopt);
-        add("rmse_gate_4mm", std::nullopt, 4.0, std::nullopt);
-        add("p2pl_tol_0p05mm", std::nullopt, std::nullopt, 0.05);
-        add("p2pl_tol_0p45mm", std::nullopt, std::nullopt, 0.45);
-        const auto ca = conditions(BenchmarkProtocol::LocalOptimizer);
-        for (const char* id : {"base", "init_large", "noise_0p2", "outl_0p15", "combined"}) {
-            for (const Condition& c : ca) {
-                if (std::string(c.id) != id) continue;
-                for (std::uint32_t r = 0; r < 5; ++r) {
-                    const std::size_t ci =
-                        add_case(plan, BenchmarkProtocol::LocalOptimizer,
-                                 BenchmarkSplit::Development, BenchmarkFixture::LPrism, c, r);
-                    add_runs_a(plan, ci, variants);
+            for (BenchmarkFixture fx : kFixtures) {
+                add_run(plan, add_case(plan, B, BenchmarkSplit::Smoke, fx, kNominal.id,
+                                       kNominal.levels, 0), kFrozenMethod);
+            }
+            break;
+        case BenchmarkSet::Nominal:
+            for (BenchmarkFixture fx : kFixtures) {
+                for (std::uint32_t r = 5; r < 10; ++r) {
+                    add_run(plan, add_case(plan, B, BenchmarkSplit::Development, fx, kNominal.id,
+                                           kNominal.levels, r), kFrozenMethod);
                 }
             }
-        }
-    } else {
-        for (BenchmarkFixture fx : {BenchmarkFixture::LPrism, BenchmarkFixture::Box}) {
-            for (const Condition& c : conditions(BenchmarkProtocol::LocalOptimizer)) {
-                for (std::uint32_t r = 0; r < 5; ++r) {
-                    const std::size_t ci = add_case(plan, BenchmarkProtocol::LocalOptimizer,
-                                                    BenchmarkSplit::Final, fx, c, r);
-                    add_runs_a(plan, ci, baseline);
+            break;
+        case BenchmarkSet::Comparative:
+            // Automatic pipeline: the three other methods on the first two
+            // nominal cases of each fixture (the frozen method is the Nominal
+            // run of the same case).
+            for (BenchmarkFixture fx : kFixtures) {
+                for (std::uint32_t r = 5; r < 7; ++r) {
+                    const std::size_t ci = add_case(plan, B, BenchmarkSplit::Development, fx,
+                                                    kNominal.id, kNominal.levels, r);
+                    for (LocalRefinementMethod m : kOtherMethods) add_run(plan, ci, m);
                 }
             }
-        }
-        for (BenchmarkFixture fx : {BenchmarkFixture::LPrism, BenchmarkFixture::Box}) {
-            for (const Condition& c : conditions(BenchmarkProtocol::AutomaticPipeline)) {
-                for (std::uint32_t r = 0; r < 10; ++r) {
-                    const std::size_t ci = add_case(plan, BenchmarkProtocol::AutomaticPipeline,
-                                                    BenchmarkSplit::Final, fx, c, r);
-                    add_runs_b(plan, ci);
+            // Controlled local optimisation: all four methods, one identical
+            // initial pose per case.
+            for (const Condition* c : {&kNominal, &kOutliers5}) {
+                for (BenchmarkFixture fx : kFixtures) {
+                    for (std::uint32_t r = 5; r < 7; ++r) {
+                        const std::size_t ci = add_case(plan, A, BenchmarkSplit::Development, fx,
+                                                        c->id, c->levels, r);
+                        for (LocalRefinementMethod m : kAllMethods) add_run(plan, ci, m);
+                    }
                 }
             }
-        }
+            break;
+        case BenchmarkSet::Boundary:
+            for (const Condition& c : kBoundaryCells) {
+                for (BenchmarkFixture fx : kFixtures) {
+                    for (std::uint32_t r = 5; r < 8; ++r) {
+                        add_run(plan, add_case(plan, B, BenchmarkSplit::Development, fx, c.id,
+                                               c.levels, r), kFrozenMethod);
+                    }
+                }
+            }
+            break;
     }
     return plan;
 }
@@ -262,6 +221,9 @@ Status check_plan(const BenchmarkPlan& plan) {
             return Status::error("duplicate or empty case id: " + c.case_id);
         }
         if (c.nominal_count == 0) return Status::error("zero sample count: " + c.case_id);
+        if (!(c.pose_theta_max_rad > 0.0) || !(c.pose_t_max_mm >= 0.0)) {
+            return Status::error("invalid pose range: " + c.case_id);
+        }
     }
     std::set<std::string> keys;
     for (const RunSpec& r : plan.runs) {
@@ -269,22 +231,11 @@ Status check_plan(const BenchmarkPlan& plan) {
         const CaseSpec& c = plan.cases[r.case_index];
         const bool a = c.protocol == BenchmarkProtocol::LocalOptimizer;
         if (a && r.coarse_config != '-') return Status::error("Protocol A run with a coarse config");
-        if (!a && r.coarse_config != 'A' && r.coarse_config != 'B') {
-            return Status::error("Protocol B run without coarse config A or B");
-        }
-        if (a && r.variant.coarse_max_inlier_rmse_mm) {
-            return Status::error("coarse override on a Protocol A run");
-        }
-        if (r.variant.point_to_plane_rmse_increase_tolerance_mm &&
-            r.method != LocalRefinementMethod::Open3dPointToPlane) {
-            return Status::error("point-to-plane override on another method");
-        }
-        if (!a && r.variant.config_id != "baseline" && !r.variant.coarse_max_inlier_rmse_mm) {
-            return Status::error("Protocol B variant without an override");
+        if (!a && r.coarse_config != 'A') {
+            return Status::error("Protocol B run without the frozen coarse configuration A");
         }
         const std::string key = c.case_id + "|" + std::string(1, r.coarse_config) + "|" +
-                                registration::local_refinement_method_name(r.method) + "|" +
-                                r.variant.config_id;
+                                registration::local_refinement_method_name(r.method);
         if (!keys.insert(key).second) return Status::error("duplicate run: " + key);
     }
     return Status::ok();
@@ -385,6 +336,38 @@ Status random_unit_vector(SeededRng& rng, Vector3d& out) {
     return Status::error("could not draw a non-degenerate unit vector");
 }
 
+// Copy of `mesh` without the triangles lying in the CAD-frame minimum-z plane
+// (the face resting on a support); `retained_area_fraction` is the area
+// fraction of the remaining surface.
+Status remove_support_face(const TriangleMesh& mesh, TriangleMesh& out,
+                           double& retained_area_fraction) {
+    MeshBounds b;
+    Status st = mesh_bounds(mesh, b);
+    if (!st.is_ok()) return st;
+    const double z_cut = b.min_mm.z() + kSupportFaceToleranceMm;
+    std::vector<TriangleMesh::Triangle> kept;
+    for (const TriangleMesh::Triangle& t : mesh.triangles()) {
+        bool on_support = true;
+        for (int k = 0; k < 3; ++k) {
+            if (mesh.vertex_mm(static_cast<std::size_t>(t[k])).z() > z_cut) on_support = false;
+        }
+        if (!on_support) kept.push_back(t);
+    }
+    if (kept.empty() || kept.size() == mesh.triangle_count()) {
+        return Status::error("support-face removal selected no triangle or all triangles");
+    }
+    st = TriangleMesh::from_arrays(mesh.vertices_mm(), kept, out);
+    if (!st.is_ok()) return st;
+    double total = 0.0, rest = 0.0;
+    st = total_area_mm2(mesh, total);
+    if (!st.is_ok()) return st;
+    st = total_area_mm2(out, rest);
+    if (!st.is_ok()) return st;
+    if (!(total > 0.0) || !(rest > 0.0)) return Status::error("non-positive surface area");
+    retained_area_fraction = rest / total;
+    return Status::ok();
+}
+
 }  // namespace
 
 std::string hash_point_cloud(const PointCloud& cloud) {
@@ -414,8 +397,8 @@ Status generate_case(const FixtureGeometry& fx, const CaseSpec& spec, GeneratedC
     // Actual scan pose.
     TransformSamplingConfig tc;
     tc.seed = spec.seeds.pose;
-    tc.theta_max_rad = kPoseThetaMaxRad;
-    tc.t_max_mm = kPoseTranslationMaxMm;
+    tc.theta_max_rad = spec.pose_theta_max_rad;
+    tc.t_max_mm = spec.pose_t_max_mm;
     tc.max_rotation_attempts = 1000;
     tc.rotation_tolerance = 1e-12;
     SampledTransform pose;
@@ -430,23 +413,40 @@ Status generate_case(const FixtureGeometry& fx, const CaseSpec& spec, GeneratedC
     imp.noise_seed = spec.seeds.noise;
     imp.outlier_fraction = spec.outlier_fraction;
     imp.outlier_seed = spec.seeds.outlier;
-    if (spec.view != ViewKind::Disabled) {
-        t.view_direction_cad = spec.view == ViewKind::CadOblique
-                                   ? Vector3d(-0.5, -0.35, -1.0).normalized()
-                                   : Vector3d(0.0, 0.0, -1.0);
+    if (spec.view == ViewKind::CadOblique) {
+        t.view_direction_cad = Vector3d(-0.5, -0.35, -1.0).normalized();
         t.view_direction_scan = T_cad_to_scan.rotation() * t.view_direction_cad;
         imp.visibility.mode = VisibilityMode::VIEW_DIRECTION;
         imp.visibility.view_direction_scan = t.view_direction_scan;
         imp.visibility.grazing_tolerance = kGrazingTolerance;
     }
+    // Support-face removal: the scan is sampled on the surface without the
+    // CAD-frame minimum-z face, with the sample count scaled by the retained
+    // area fraction (same sampling density as full coverage).
+    const bool support = spec.view == ViewKind::SupportFaceRemoved;
+    TriangleMesh reduced;
+    std::size_t scan_samples = spec.nominal_count;
+    t.coverage_area_fraction = 1.0;
+    if (support) {
+        double retained_fraction = 0.0;
+        st = remove_support_face(fx.mesh, reduced, retained_fraction);
+        if (!st.is_ok()) return st;
+        t.coverage_area_fraction = retained_fraction;
+        scan_samples = std::max<std::size_t>(
+            1, static_cast<std::size_t>(std::llround(retained_fraction *
+                                                     static_cast<double>(spec.nominal_count))));
+    }
     SimulationConfig sc;
-    sc.sample_count = spec.nominal_count;
+    sc.sample_count = scan_samples;
     sc.seed = spec.seeds.scan;
     sc.T_scan_to_cad_true = t.T_scan_to_cad_true;
     ScannerSimulationGroundTruth sim;
-    st = simulate_scan(fx.mesh, sc, imp, g.inputs.scan_mm, sim);
+    st = simulate_scan(support ? reduced : fx.mesh, sc, imp, g.inputs.scan_mm, sim);
     if (!st.is_ok()) return st;
     t.realization = sim.realization;
+    if (spec.view == ViewKind::CadOblique && sim.realization.nominal_facing_area_fraction) {
+        t.coverage_area_fraction = *sim.realization.nominal_facing_area_fraction;
+    }
 
     // Independent CAD target draw.
     SurfaceSamples cad;
@@ -456,14 +456,27 @@ Status generate_case(const FixtureGeometry& fx, const CaseSpec& spec, GeneratedC
 
     // Noise-free evaluation sets (scan frame).
     const PointCloud& nominal = sim.sample_truth.nominal_cad.points;
-    t.eval_whole_part.reserve(nominal.size());
+    std::vector<Vector3d> nominal_scan;
+    nominal_scan.reserve(nominal.size());
     for (std::size_t i = 0; i < nominal.size(); ++i) {
-        t.eval_whole_part.push_back(T_cad_to_scan.apply(nominal.point_mm(i)));
+        nominal_scan.push_back(T_cad_to_scan.apply(nominal.point_mm(i)));
+    }
+    if (support) {
+        // The whole-part set always covers the complete CAD surface.
+        SurfaceSamples whole;
+        st = sample_surface(fx.mesh, spec.nominal_count, spec.seeds.scan, whole);
+        if (!st.is_ok()) return st;
+        t.eval_whole_part.reserve(whole.points.size());
+        for (std::size_t i = 0; i < whole.points.size(); ++i) {
+            t.eval_whole_part.push_back(T_cad_to_scan.apply(whole.points.point_mm(i)));
+        }
+    } else {
+        t.eval_whole_part = nominal_scan;
     }
     std::vector<Vector3d> noise;
     for (const ScanPointTruth& p : sim.scan_points) {
         if (p.role != ScanPointRole::INLIER) continue;
-        t.eval_visible.push_back(t.eval_whole_part[*p.source_sample_index]);
+        t.eval_visible.push_back(nominal_scan[*p.source_sample_index]);
         noise.push_back(*p.realized_noise_mm);
     }
     if (t.eval_visible.empty()) return Status::error("no retained inlier sample");

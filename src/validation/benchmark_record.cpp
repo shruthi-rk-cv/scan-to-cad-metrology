@@ -27,7 +27,8 @@ std::vector<std::string> make_columns() {
         "coarse_max_inlier_rmse_mm",
         // requested scan conditions
         "nominal_sample_count", "cad_sample_count", "noise_sigma_requested_mm",
-        "outlier_fraction_requested", "view_kind", "view_direction_frame",
+        "outlier_fraction_requested", "view_kind", "coverage_area_fraction",
+        "pose_theta_max_rad", "pose_t_max_mm", "view_direction_frame",
         "view_direction_cad_x", "view_direction_cad_y", "view_direction_cad_z",
         "view_direction_scan_x", "view_direction_scan_y", "view_direction_scan_z",
         "grazing_tolerance",
@@ -65,6 +66,10 @@ std::vector<std::string> make_columns() {
         "coarse_fitness", "coarse_inlier_rmse_mm", "local_initial_fitness",
         "iteration_count", "final_accepted_correspondence_count", "final_fitness",
         "final_inlier_rmse_mm", "final_plane_rms_mm", "max_rmse_increase_mm",
+        // scan registration working cloud (SPEC 8.1) and feature matching
+        "scan_exclusion_cap_fraction", "scan_excluded_unsupported_count",
+        "scan_retained_count", "scan_exclusion_fraction", "scan_exclusion_passes",
+        "mutual_correspondence_count", "one_way_correspondence_count",
         // pose accuracy, accepted results only
         "coarse_rotation_error_rad", "coarse_translation_error_mm_origin_dependent",
         "coarse_disp_rms_whole_mm", "coarse_disp_max_whole_mm",
@@ -82,7 +87,16 @@ std::vector<std::string> make_columns() {
         // wall-clock times
         "t_scan_preprocessing_s", "t_cad_preprocessing_s", "t_global_registration_s",
         "t_target_normals_s", "t_local_optimizer_s", "t_local_total_s",
-        "t_final_assessment_s", "t_run_total_s"};
+        "t_final_assessment_s", "t_run_total_s",
+        // trimmed-method configuration and diagnostics (empty for other methods)
+        "robust_retained_fraction_requested", "robust_min_retained_correspondences",
+        "trim_rejection_stage", "trim_final_retained_count",
+        "trim_final_retained_fraction_of_accepted", "trim_final_retained_fraction_of_source",
+        "trim_final_retained_rmse_mm", "trim_max_common_count_rmse_increase_mm",
+        // result integrity: accepted transformations are finite, orthonormal and
+        // proper; a rejected run leaves the caller's result untouched
+        "transform_finite", "transform_orthonormality_error", "transform_determinant_error",
+        "failure_result_unchanged"};
 }
 
 const std::unordered_map<std::string, std::size_t>& column_index() {
