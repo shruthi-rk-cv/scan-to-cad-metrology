@@ -466,6 +466,26 @@ The sweep varies initial rotation and translation offsets. Offset magnitudes (fo
 ### 16.3 Recording
 Each sweep records seeds, sample counts, configuration, and summary statistics with dispersion (for example bootstrap or standard-error intervals). An acceptance threshold on any empirical metric is chosen by the project owner from observed results and recorded in a dated revision of this specification before it is enforced.
 
+### 16.4 Registration evaluation of the prototype (recorded 2026-11-27)
+These criteria and outcomes are internal synthetic engineering criteria of the prototype. They are not formal
+industrial certification requirements and do not establish final dimensional measurement accuracy. They are
+enforced only by the validation tooling, never in the inspection path (Section 12).
+
+- **Pose accuracy label:** whole-part maximum displacement at most `h = sqrt(area / 6000)` and rotation error at
+  most `h / L` (`L` the bounding-box diagonal), against ground truth that stays in validation code
+  (Section 10.4). Verified symmetry-equivalent poses are reported separately from true poses.
+- **Screening rule per condition cell:** all runs are geometric successes and none is an incorrect acceptance.
+- **Planned independent qualification targets:** 100 percent geometric success on clean inputs, at least 90 percent
+  within the declared operating envelope, no incorrect acceptance, no invalid numerical output, and explicit
+  rejection without a usable transform on failure.
+- **Outcome:** the nominal feasibility check passed (10 of 10 runs). The screening rule was met by none of the
+  6 intended-condition cells. Independent qualification was therefore not executed and no operating envelope is
+  declared. The criteria were not changed after the results were seen. Results, configuration and limitations are
+  in `docs/registration_evaluation.md`.
+- **Numerical integrity bound:** the accepted-transform orthonormality and determinant check uses 1e-12, a
+  multiplier `c` different from the default of Section 15.1, justified in the benchmark test source (observed
+  residuals of an accumulation of up to 1000 incremental rotations reach 4.3e-14).
+
 ---
 
 ## 17. Failure Handling

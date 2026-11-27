@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="884" viewBox="0 0 820 884" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">Automatic registration by experimental condition</title><desc id="d">Stacked bars of true-pose, symmetry-equivalent, accepted-inaccurate and rejected runs of the frozen automatic registration for each condition and fixture.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="26.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">Automatic registration (frozen configuration) by condition</text>
+<text x="16.0" y="46.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">Fully automatic global-to-local pipeline, trimmed ICP. Nominal: 5 runs per fixture; other cells: 3 runs per fixture.</text>
+<rect x="16.0" y="60.0" width="12.0" height="12.0" rx="0" fill="#257de0"></rect>
+<text x="33.0" y="70.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">true pose</text>
+<rect x="118.0" y="60.0" width="12.0" height="12.0" rx="0" fill="#00b894"></rect>
+<text x="135.0" y="70.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">symmetry-equivalent pose</text>
+<rect x="325.0" y="60.0" width="12.0" height="12.0" rx="0" fill="#ec4647"></rect>
+<text x="342.0" y="70.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">accepted, inaccurate</text>
+<rect x="504.0" y="60.0" width="12.0" height="12.0" rx="0" fill="#c8c8c8"></rect>
+<text x="521.0" y="70.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">rejected (no usable transform)</text>
+<text x="240.0" y="108.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">nominal (clean, 6000 points)</text>
+<rect x="250.0" y="96.0" width="418.0" height="17.0" rx="3" fill="#257de0"><title>nominal (clean, 6000 points), L-prism: 5 true pose</title></rect>
+<text x="459.0" y="109.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="678.0" y="109.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 5/5</text>
+<rect x="250.0" y="115.0" width="166.0" height="17.0" rx="3" fill="#257de0"><title>nominal (clean, 6000 points), box: 2 true pose</title></rect>
+<text x="333.0" y="128.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="418.0" y="115.0" width="250.0" height="17.0" rx="3" fill="#00b894"><title>nominal (clean, 6000 points), box: 3 symmetry-equivalent</title></rect>
+<text x="543.0" y="128.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="128.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 5/5</text>
+<text x="16.0" y="153.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">Intended-condition cells</text>
+<text x="240.0" y="172.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">noise 0.005 mm</text>
+<rect x="250.0" y="160.0" width="278.0" height="17.0" rx="3" fill="#257de0"><title>noise 0.005 mm, L-prism: 2 true pose</title></rect>
+<text x="389.0" y="173.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="160.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>noise 0.005 mm, L-prism: 1 rejected</title></rect>
+<text x="599.0" y="173.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="173.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 2/3</text>
+<rect x="250.0" y="179.0" width="278.0" height="17.0" rx="3" fill="#00b894"><title>noise 0.005 mm, box: 2 symmetry-equivalent</title></rect>
+<text x="389.0" y="192.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="179.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>noise 0.005 mm, box: 1 rejected</title></rect>
+<text x="599.0" y="192.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="192.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 2/3</text>
+<text x="240.0" y="218.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">noise 0.03 mm</text>
+<rect x="250.0" y="206.0" width="278.0" height="17.0" rx="3" fill="#257de0"><title>noise 0.03 mm, L-prism: 2 true pose</title></rect>
+<text x="389.0" y="219.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="206.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>noise 0.03 mm, L-prism: 1 rejected</title></rect>
+<text x="599.0" y="219.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="219.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 2/3</text>
+<rect x="250.0" y="225.0" width="138.0" height="17.0" rx="3" fill="#257de0"><title>noise 0.03 mm, box: 1 true pose</title></rect>
+<text x="319.0" y="238.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="390.0" y="225.0" width="138.0" height="17.0" rx="3" fill="#00b894"><title>noise 0.03 mm, box: 1 symmetry-equivalent</title></rect>
+<text x="459.0" y="238.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<rect x="530.0" y="225.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>noise 0.03 mm, box: 1 rejected</title></rect>
+<text x="599.0" y="238.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="238.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 2/3</text>
+<text x="240.0" y="264.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">outliers 1%</text>
+<rect x="250.0" y="252.0" width="278.0" height="17.0" rx="3" fill="#257de0"><title>outliers 1%, L-prism: 2 true pose</title></rect>
+<text x="389.0" y="265.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="252.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 1%, L-prism: 1 rejected</title></rect>
+<text x="599.0" y="265.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="265.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 2/3</text>
+<rect x="250.0" y="271.0" width="278.0" height="17.0" rx="3" fill="#00b894"><title>outliers 1%, box: 2 symmetry-equivalent</title></rect>
+<text x="389.0" y="284.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="271.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 1%, box: 1 rejected</title></rect>
+<text x="599.0" y="284.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="284.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 2/3</text>
+<text x="240.0" y="310.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">support face removed</text>
+<rect x="250.0" y="298.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>support face removed, L-prism: 3 rejected</title></rect>
+<text x="459.0" y="311.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="311.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 0/3</text>
+<rect x="250.0" y="317.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>support face removed, box: 3 rejected</title></rect>
+<text x="459.0" y="330.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="330.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="240.0" y="356.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">24000 points</text>
+<rect x="250.0" y="344.0" width="418.0" height="17.0" rx="3" fill="#257de0"><title>24000 points, L-prism: 3 true pose</title></rect>
+<text x="459.0" y="357.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="357.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 3/3</text>
+<rect x="250.0" y="363.0" width="138.0" height="17.0" rx="3" fill="#257de0"><title>24000 points, box: 1 true pose</title></rect>
+<text x="319.0" y="376.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="390.0" y="363.0" width="138.0" height="17.0" rx="3" fill="#00b894"><title>24000 points, box: 1 symmetry-equivalent</title></rect>
+<text x="459.0" y="376.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<rect x="530.0" y="363.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>24000 points, box: 1 rejected</title></rect>
+<text x="599.0" y="376.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="376.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 2/3</text>
+<text x="240.0" y="402.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">combined: intended</text>
+<rect x="250.0" y="390.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>combined: intended, L-prism: 3 rejected</title></rect>
+<text x="459.0" y="403.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="403.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 0/3</text>
+<rect x="250.0" y="409.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>combined: intended, box: 3 rejected</title></rect>
+<text x="459.0" y="422.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="422.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="16.0" y="447.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">Boundary cells</text>
+<text x="240.0" y="466.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">noise 0.1 mm</text>
+<rect x="250.0" y="454.0" width="278.0" height="17.0" rx="3" fill="#257de0"><title>noise 0.1 mm, L-prism: 2 true pose</title></rect>
+<text x="389.0" y="467.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="454.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>noise 0.1 mm, L-prism: 1 rejected</title></rect>
+<text x="599.0" y="467.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="467.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 2/3</text>
+<rect x="250.0" y="473.0" width="138.0" height="17.0" rx="3" fill="#257de0"><title>noise 0.1 mm, box: 1 true pose</title></rect>
+<text x="319.0" y="486.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="390.0" y="473.0" width="278.0" height="17.0" rx="3" fill="#00b894"><title>noise 0.1 mm, box: 2 symmetry-equivalent</title></rect>
+<text x="529.0" y="486.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<text x="678.0" y="486.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 3/3</text>
+<text x="240.0" y="512.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">outliers 2%</text>
+<rect x="250.0" y="500.0" width="278.0" height="17.0" rx="3" fill="#257de0"><title>outliers 2%, L-prism: 2 true pose</title></rect>
+<text x="389.0" y="513.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="500.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 2%, L-prism: 1 rejected</title></rect>
+<text x="599.0" y="513.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="513.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 2/3</text>
+<rect x="250.0" y="519.0" width="278.0" height="17.0" rx="3" fill="#00b894"><title>outliers 2%, box: 2 symmetry-equivalent</title></rect>
+<text x="389.0" y="532.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<rect x="530.0" y="519.0" width="138.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 2%, box: 1 rejected</title></rect>
+<text x="599.0" y="532.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="678.0" y="532.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 2/3</text>
+<text x="240.0" y="558.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">outliers 5%</text>
+<rect x="250.0" y="546.0" width="138.0" height="17.0" rx="3" fill="#257de0"><title>outliers 5%, L-prism: 1 true pose</title></rect>
+<text x="319.0" y="559.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="390.0" y="546.0" width="278.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 5%, L-prism: 2 rejected</title></rect>
+<text x="529.0" y="559.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<text x="678.0" y="559.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 1/3</text>
+<rect x="250.0" y="565.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 5%, box: 3 rejected</title></rect>
+<text x="459.0" y="578.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="578.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="240.0" y="604.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">1500 points</text>
+<rect x="250.0" y="592.0" width="418.0" height="17.0" rx="3" fill="#257de0"><title>1500 points, L-prism: 3 true pose</title></rect>
+<text x="459.0" y="605.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="605.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 3/3</text>
+<rect x="250.0" y="611.0" width="138.0" height="17.0" rx="3" fill="#257de0"><title>1500 points, box: 1 true pose</title></rect>
+<text x="319.0" y="624.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="390.0" y="611.0" width="278.0" height="17.0" rx="3" fill="#00b894"><title>1500 points, box: 2 symmetry-equivalent</title></rect>
+<text x="529.0" y="624.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<text x="678.0" y="624.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 3/3</text>
+<text x="240.0" y="650.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">combined: boundary</text>
+<rect x="250.0" y="638.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>combined: boundary, L-prism: 3 rejected</title></rect>
+<text x="459.0" y="651.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="651.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 0/3</text>
+<rect x="250.0" y="657.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>combined: boundary, box: 3 rejected</title></rect>
+<text x="459.0" y="670.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="670.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="16.0" y="695.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">Severe cells</text>
+<text x="240.0" y="714.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">outliers 15%</text>
+<rect x="250.0" y="702.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 15%, L-prism: 3 rejected</title></rect>
+<text x="459.0" y="715.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="715.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 0/3</text>
+<rect x="250.0" y="721.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>outliers 15%, box: 3 rejected</title></rect>
+<text x="459.0" y="734.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="734.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="240.0" y="760.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">single view</text>
+<rect x="250.0" y="748.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>single view, L-prism: 3 rejected</title></rect>
+<text x="459.0" y="761.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="761.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 0/3</text>
+<rect x="250.0" y="767.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>single view, box: 3 rejected</title></rect>
+<text x="459.0" y="780.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="780.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="240.0" y="806.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">combined: severe</text>
+<rect x="250.0" y="794.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>combined: severe, L-prism: 3 rejected</title></rect>
+<text x="459.0" y="807.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="807.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">L-prism 0/3</text>
+<rect x="250.0" y="813.0" width="418.0" height="17.0" rx="3" fill="#c8c8c8"><title>combined: severe, box: 3 rejected</title></rect>
+<text x="459.0" y="826.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="678.0" y="826.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box 0/3</text>
+<text x="16.0" y="870.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">Geometric success = true pose + symmetry-equivalent. Boundary-cell results are screening counts, not nominal registration rates.</text>
+</svg>

@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="686" viewBox="0 0 900 686" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">Comparative ICP registration accuracy and robustness</title><desc id="d">Outcome counts of four ICP methods for controlled local registration and for the automatic pipeline, and the whole-part maximum displacement of accepted correct runs.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="26.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">Comparative ICP evaluation</text>
+<rect x="16.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#257de0"></rect>
+<text x="33.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">true pose</text>
+<rect x="118.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#00b894"></rect>
+<text x="135.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">symmetry-equivalent pose</text>
+<rect x="325.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#ec4647"></rect>
+<text x="342.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">accepted, inaccurate</text>
+<rect x="504.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#c8c8c8"></rect>
+<text x="521.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">rejected (no usable transform)</text>
+<text x="16.0" y="84.0" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">A. Controlled local ICP (identical initial pose per case; both fixtures, 2 replicates)</text>
+<text x="16.0" y="110.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">nominal (clean, 6000 points)</text>
+<text x="240.0" y="128.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Eigen point-to-point</text>
+<rect x="250.0" y="116.0" width="298.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, nominal, Eigen point-to-point: 4 true pose</title></rect>
+<text x="399.0" y="129.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<text x="558.0" y="129.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="149.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-point</text>
+<rect x="250.0" y="137.0" width="298.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, nominal, Open3D point-to-point: 4 true pose</title></rect>
+<text x="399.0" y="150.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<text x="558.0" y="150.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="170.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-plane</text>
+<rect x="250.0" y="158.0" width="298.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, nominal, Open3D point-to-plane: 4 true pose</title></rect>
+<text x="399.0" y="171.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<text x="558.0" y="171.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="191.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Trimmed point-to-point</text>
+<rect x="250.0" y="179.0" width="298.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, nominal, Trimmed point-to-point: 4 true pose</title></rect>
+<text x="399.0" y="192.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<text x="558.0" y="192.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="16.0" y="218.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">outliers 5%</text>
+<text x="240.0" y="236.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Eigen point-to-point</text>
+<rect x="250.0" y="224.0" width="73.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, outl_0p05, Eigen point-to-point: 1 true pose</title></rect>
+<text x="286.5" y="237.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="325.0" y="224.0" width="223.0" height="17.0" rx="3" fill="#c8c8c8"><title>controlled local, outl_0p05, Eigen point-to-point: 3 rejected</title></rect>
+<text x="436.5" y="237.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="558.0" y="237.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">1/4</text>
+<text x="240.0" y="257.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-point</text>
+<rect x="250.0" y="245.0" width="73.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, outl_0p05, Open3D point-to-point: 1 true pose</title></rect>
+<text x="286.5" y="258.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="325.0" y="245.0" width="223.0" height="17.0" rx="3" fill="#c8c8c8"><title>controlled local, outl_0p05, Open3D point-to-point: 3 rejected</title></rect>
+<text x="436.5" y="258.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="558.0" y="258.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">1/4</text>
+<text x="240.0" y="278.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-plane</text>
+<rect x="250.0" y="266.0" width="298.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, outl_0p05, Open3D point-to-plane: 4 true pose</title></rect>
+<text x="399.0" y="279.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<text x="558.0" y="279.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="299.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Trimmed point-to-point</text>
+<rect x="250.0" y="287.0" width="298.0" height="17.0" rx="3" fill="#257de0"><title>controlled local, outl_0p05, Trimmed point-to-point: 4 true pose</title></rect>
+<text x="399.0" y="300.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<text x="558.0" y="300.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="16.0" y="322.0" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">B. Fully automatic pipeline (clean inputs; both fixtures, 2 replicates)</text>
+<text x="240.0" y="352.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Eigen point-to-point</text>
+<rect x="250.0" y="340.0" width="223.0" height="17.0" rx="3" fill="#257de0"><title>automatic, Eigen point-to-point: 3 true pose</title></rect>
+<text x="361.5" y="353.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<rect x="475.0" y="340.0" width="73.0" height="17.0" rx="3" fill="#00b894"><title>automatic, Eigen point-to-point: 1 symmetry-equivalent</title></rect>
+<text x="511.5" y="353.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="558.0" y="353.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="373.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-point</text>
+<rect x="250.0" y="361.0" width="223.0" height="17.0" rx="3" fill="#257de0"><title>automatic, Open3D point-to-point: 3 true pose</title></rect>
+<text x="361.5" y="374.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<rect x="475.0" y="361.0" width="73.0" height="17.0" rx="3" fill="#00b894"><title>automatic, Open3D point-to-point: 1 symmetry-equivalent</title></rect>
+<text x="511.5" y="374.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="558.0" y="374.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="394.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-plane</text>
+<rect x="250.0" y="382.0" width="223.0" height="17.0" rx="3" fill="#257de0"><title>automatic, Open3D point-to-plane: 3 true pose</title></rect>
+<text x="361.5" y="395.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<rect x="475.0" y="382.0" width="73.0" height="17.0" rx="3" fill="#00b894"><title>automatic, Open3D point-to-plane: 1 symmetry-equivalent</title></rect>
+<text x="511.5" y="395.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="558.0" y="395.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="240.0" y="415.0" font-size="12" fill="#191919" text-anchor="end" font-weight="normal">Trimmed point-to-point</text>
+<rect x="250.0" y="403.0" width="223.0" height="17.0" rx="3" fill="#257de0"><title>automatic, Trimmed point-to-point: 3 true pose</title></rect>
+<text x="361.5" y="416.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<rect x="475.0" y="403.0" width="73.0" height="17.0" rx="3" fill="#00b894"><title>automatic, Trimmed point-to-point: 1 symmetry-equivalent</title></rect>
+<text x="511.5" y="416.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="558.0" y="416.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4/4</text>
+<text x="16.0" y="446.0" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">C. Accuracy of accepted correct runs: whole-part maximum displacement (mm, log scale)</text>
+<line x1="250.0" y1="460.0" x2="250.0" y2="626.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="250.0" y="640.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.003</text>
+<line x1="334.4" y1="460.0" x2="334.4" y2="626.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="334.4" y="640.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.01</text>
+<line x1="411.4" y1="460.0" x2="411.4" y2="626.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="411.4" y="640.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.03</text>
+<line x1="495.8" y1="460.0" x2="495.8" y2="626.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="495.8" y="640.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.1</text>
+<line x1="572.8" y1="460.0" x2="572.8" y2="626.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="572.8" y="640.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.3</text>
+<line x1="657.2" y1="460.0" x2="657.2" y2="626.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="657.2" y="640.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">1</text>
+<line x1="629.6" y1="460.0" x2="629.6" y2="626.0" stroke="#666666" stroke-width="1.2" stroke-dasharray="4 3"/>
+<line x1="636.3" y1="460.0" x2="636.3" y2="626.0" stroke="#666666" stroke-width="1.2" stroke-dasharray="1 3"/>
+<text x="250.0" y="656.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">Dashed lines: accuracy threshold h (L-prism 0.674 mm, dotted box 0.742 mm); the rotation criterion h/L applies in addition.</text>
+<text x="240.0" y="472.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Eigen point-to-point, local</text>
+<circle cx="495.3" cy="468.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Eigen point-to-point: 0.0993 mm</title></circle>
+<circle cx="445.0" cy="468.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Eigen point-to-point: 0.0485 mm</title></circle>
+<circle cx="440.4" cy="468.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Eigen point-to-point: 0.0454 mm</title></circle>
+<circle cx="474.5" cy="468.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Eigen point-to-point: 0.0738 mm</title></circle>
+<circle cx="499.7" cy="468.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Eigen point-to-point: 0.1058 mm</title></circle>
+<text x="678.0" y="472.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">5 accepted, 3 rejected</text>
+<text x="240.0" y="492.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Eigen point-to-point, automatic</text>
+<polygon points="494.3,483.6 498.7,488.0 494.3,492.4 489.9,488.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Eigen point-to-point: 0.0979 mm</title></polygon>
+<polygon points="447.4,483.6 451.8,488.0 447.4,492.4 443.0,488.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Eigen point-to-point: 0.0502 mm</title></polygon>
+<polygon points="456.0,483.6 460.4,488.0 456.0,492.4 451.6,488.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Eigen point-to-point: 0.0567 mm</title></polygon>
+<polygon points="474.0,483.6 478.4,488.0 474.0,492.4 469.6,488.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Eigen point-to-point: 0.0732 mm</title></polygon>
+<text x="678.0" y="492.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4 accepted, 0 rejected</text>
+<text x="240.0" y="512.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-point, local</text>
+<circle cx="495.3" cy="508.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-point: 0.0993 mm</title></circle>
+<circle cx="445.0" cy="508.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-point: 0.0485 mm</title></circle>
+<circle cx="440.4" cy="508.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Open3D point-to-point: 0.0454 mm</title></circle>
+<circle cx="474.5" cy="508.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Open3D point-to-point: 0.0738 mm</title></circle>
+<circle cx="499.7" cy="508.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-point: 0.1058 mm</title></circle>
+<text x="678.0" y="512.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">5 accepted, 3 rejected</text>
+<text x="240.0" y="532.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-point, automatic</text>
+<polygon points="494.3,523.6 498.7,528.0 494.3,532.4 489.9,528.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Open3D point-to-point: 0.0979 mm</title></polygon>
+<polygon points="447.4,523.6 451.8,528.0 447.4,532.4 443.0,528.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Open3D point-to-point: 0.0502 mm</title></polygon>
+<polygon points="456.0,523.6 460.4,528.0 456.0,532.4 451.6,528.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Open3D point-to-point: 0.0567 mm</title></polygon>
+<polygon points="474.0,523.6 478.4,528.0 474.0,532.4 469.6,528.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Open3D point-to-point: 0.0732 mm</title></polygon>
+<text x="678.0" y="532.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4 accepted, 0 rejected</text>
+<text x="240.0" y="552.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-plane, local</text>
+<circle cx="286.8" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-plane: 0.0051 mm</title></circle>
+<circle cx="264.5" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-plane: 0.0037 mm</title></circle>
+<circle cx="330.1" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Open3D point-to-plane: 0.0094 mm</title></circle>
+<circle cx="345.2" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Open3D point-to-plane: 0.0117 mm</title></circle>
+<circle cx="460.4" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-plane: 0.0603 mm</title></circle>
+<circle cx="493.7" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Open3D point-to-plane: 0.0970 mm</title></circle>
+<circle cx="481.6" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Open3D point-to-plane: 0.0817 mm</title></circle>
+<circle cx="491.7" cy="548.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Open3D point-to-plane: 0.0943 mm</title></circle>
+<text x="678.0" y="552.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">8 accepted, 0 rejected</text>
+<text x="240.0" y="572.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-plane, automatic</text>
+<polygon points="286.8,563.6 291.2,568.0 286.8,572.4 282.4,568.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Open3D point-to-plane: 0.0051 mm</title></polygon>
+<polygon points="266.9,563.6 271.3,568.0 266.9,572.4 262.5,568.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Open3D point-to-plane: 0.0038 mm</title></polygon>
+<polygon points="324.3,563.6 328.7,568.0 324.3,572.4 319.9,568.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Open3D point-to-plane: 0.0087 mm</title></polygon>
+<polygon points="345.6,563.6 350.0,568.0 345.6,572.4 341.2,568.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Open3D point-to-plane: 0.0117 mm</title></polygon>
+<text x="678.0" y="572.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4 accepted, 0 rejected</text>
+<text x="240.0" y="592.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Trimmed point-to-point, local</text>
+<circle cx="474.8" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Trimmed point-to-point: 0.0741 mm</title></circle>
+<circle cx="435.1" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Trimmed point-to-point: 0.0421 mm</title></circle>
+<circle cx="410.0" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Trimmed point-to-point: 0.0294 mm</title></circle>
+<circle cx="473.9" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Trimmed point-to-point: 0.0732 mm</title></circle>
+<circle cx="480.7" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Trimmed point-to-point: 0.0806 mm</title></circle>
+<circle cx="442.2" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local L-prism Trimmed point-to-point: 0.0466 mm</title></circle>
+<circle cx="429.9" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Trimmed point-to-point: 0.0390 mm</title></circle>
+<circle cx="472.1" cy="588.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>local box Trimmed point-to-point: 0.0713 mm</title></circle>
+<text x="678.0" y="592.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">8 accepted, 0 rejected</text>
+<text x="240.0" y="612.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Trimmed point-to-point, automatic</text>
+<polygon points="479.4,603.6 483.8,608.0 479.4,612.4 475.0,608.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Trimmed point-to-point: 0.0791 mm</title></polygon>
+<polygon points="440.3,603.6 444.7,608.0 440.3,612.4 435.9,608.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic L-prism Trimmed point-to-point: 0.0453 mm</title></polygon>
+<polygon points="468.7,603.6 473.1,608.0 468.7,612.4 464.3,608.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Trimmed point-to-point: 0.0679 mm</title></polygon>
+<polygon points="473.2,603.6 477.6,608.0 473.2,612.4 468.8,608.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>automatic box Trimmed point-to-point: 0.0724 mm</title></polygon>
+<text x="678.0" y="612.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">4 accepted, 0 rejected</text>
+<text x="16.0" y="672.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">Circles: controlled local ICP. Diamonds: automatic pipeline. Rejected runs have no accepted pose and are not plotted; their number is printed per row.</text>
+</svg>

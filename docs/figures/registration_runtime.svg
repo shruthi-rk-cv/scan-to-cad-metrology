@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="594" viewBox="0 0 900 594" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">Registration runtime comparison</title><desc id="d">Wall-clock runtime per run for controlled local ICP methods and for the automatic pipeline by condition, accepted and rejected runs distinguished.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="26.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">Registration runtime (wall-clock seconds per run, single thread, log scale)</text>
+<circle cx="24.0" cy="48.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"></circle>
+<text x="34.0" y="52.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">accepted run</text>
+<circle cx="150.0" cy="48.0" r="4" fill="#ffffff" stroke="#666666" stroke-width="1.6"></circle>
+<text x="160.0" y="52.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">rejected run (earlier stop, no transform)</text>
+<line x1="250.0" y1="84.0" x2="250.0" y2="540.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="250.0" y="554.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.03</text>
+<line x1="333.3" y1="84.0" x2="333.3" y2="540.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="333.3" y="554.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.1</text>
+<line x1="409.4" y1="84.0" x2="409.4" y2="540.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="409.4" y="554.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.3</text>
+<line x1="492.7" y1="84.0" x2="492.7" y2="540.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="492.7" y="554.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">1</text>
+<line x1="568.7" y1="84.0" x2="568.7" y2="540.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="568.7" y="554.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">3</text>
+<line x1="652.0" y1="84.0" x2="652.0" y2="540.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="652.0" y="554.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">10</text>
+<text x="16.0" y="94.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">Controlled local ICP (Protocol A, 8 runs per method)</text>
+<text x="240.0" y="116.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Eigen point-to-point</text>
+<circle cx="518.7" cy="112.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.456 s</title></circle>
+<circle cx="547.0" cy="112.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 2.191 s</title></circle>
+<circle cx="521.3" cy="112.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.512 s</title></circle>
+<circle cx="538.3" cy="112.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.932 s</title></circle>
+<circle cx="449.8" cy="112.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 L-prism: 0.538 s (rejected)</title></circle>
+<circle cx="533.4" cy="112.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 1.801 s</title></circle>
+<circle cx="458.9" cy="112.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 0.614 s (rejected)</title></circle>
+<circle cx="492.8" cy="112.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 1.002 s (rejected)</title></circle>
+<text x="712.0" y="116.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.48 s</text>
+<text x="240.0" y="136.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-point</text>
+<circle cx="545.4" cy="132.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 2.143 s</title></circle>
+<circle cx="565.7" cy="132.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 2.871 s</title></circle>
+<circle cx="548.1" cy="132.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 2.228 s</title></circle>
+<circle cx="565.0" cy="132.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 2.844 s</title></circle>
+<circle cx="474.4" cy="132.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 L-prism: 0.768 s (rejected)</title></circle>
+<circle cx="561.0" cy="132.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 2.682 s</title></circle>
+<circle cx="487.7" cy="132.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 0.931 s (rejected)</title></circle>
+<circle cx="519.0" cy="132.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 1.462 s (rejected)</title></circle>
+<text x="712.0" y="136.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 2.19 s</text>
+<text x="240.0" y="156.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Open3D point-to-plane</text>
+<circle cx="518.9" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.460 s</title></circle>
+<circle cx="509.8" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.280 s</title></circle>
+<circle cx="513.3" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.348 s</title></circle>
+<circle cx="510.6" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.295 s</title></circle>
+<circle cx="520.7" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 1.500 s</title></circle>
+<circle cx="519.9" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 1.481 s</title></circle>
+<circle cx="514.2" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 box: 1.365 s</title></circle>
+<circle cx="511.8" cy="152.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 box: 1.318 s</title></circle>
+<text x="712.0" y="156.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.36 s</text>
+<text x="240.0" y="176.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">Trimmed point-to-point</text>
+<circle cx="560.8" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 2.676 s</title></circle>
+<circle cx="566.9" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 2.922 s</title></circle>
+<circle cx="557.4" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 2.549 s</title></circle>
+<circle cx="597.7" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>nominal box: 4.560 s</title></circle>
+<circle cx="539.0" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 1.954 s</title></circle>
+<circle cx="572.9" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 3.188 s</title></circle>
+<circle cx="576.9" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 box: 3.379 s</title></circle>
+<circle cx="587.8" cy="172.0" r="3.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>outl_0p05 box: 3.954 s</title></circle>
+<text x="712.0" y="176.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 3.06 s</text>
+<text x="16.0" y="202.0" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">Automatic pipeline, frozen method, by condition</text>
+<text x="240.0" y="224.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">nominal (clean, 6000 points)</text>
+<circle cx="527.1" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.644 s</title></circle>
+<circle cx="498.0" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.081 s</title></circle>
+<circle cx="507.7" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.243 s</title></circle>
+<circle cx="534.5" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 1.831 s</title></circle>
+<circle cx="544.7" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal L-prism: 2.122 s</title></circle>
+<circle cx="540.4" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.993 s</title></circle>
+<circle cx="538.1" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.927 s</title></circle>
+<circle cx="553.0" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal box: 2.390 s</title></circle>
+<circle cx="546.7" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal box: 2.182 s</title></circle>
+<circle cx="537.7" cy="220.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>nominal box: 1.915 s</title></circle>
+<text x="712.0" y="224.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.92 s</text>
+<text x="240.0" y="244.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">noise 0.005 mm</text>
+<circle cx="366.4" cy="240.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>noise_0p005 L-prism: 0.161 s (rejected)</title></circle>
+<circle cx="515.1" cy="240.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p005 L-prism: 1.383 s</title></circle>
+<circle cx="494.0" cy="240.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p005 L-prism: 1.019 s</title></circle>
+<circle cx="552.1" cy="240.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p005 box: 2.362 s</title></circle>
+<circle cx="544.4" cy="240.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p005 box: 2.113 s</title></circle>
+<circle cx="387.5" cy="240.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>noise_0p005 box: 0.219 s (rejected)</title></circle>
+<text x="712.0" y="244.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.20 s</text>
+<text x="240.0" y="264.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">noise 0.03 mm</text>
+<circle cx="368.1" cy="260.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>noise_0p03 L-prism: 0.165 s (rejected)</title></circle>
+<circle cx="543.6" cy="260.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p03 L-prism: 2.088 s</title></circle>
+<circle cx="535.4" cy="260.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p03 L-prism: 1.853 s</title></circle>
+<circle cx="547.2" cy="260.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p03 box: 2.197 s</title></circle>
+<circle cx="533.1" cy="260.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p03 box: 1.793 s</title></circle>
+<circle cx="377.6" cy="260.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>noise_0p03 box: 0.190 s (rejected)</title></circle>
+<text x="712.0" y="264.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.82 s</text>
+<text x="240.0" y="284.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">outliers 1%</text>
+<circle cx="404.4" cy="280.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p01 L-prism: 0.279 s (rejected)</title></circle>
+<circle cx="526.9" cy="280.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p01 L-prism: 1.639 s</title></circle>
+<circle cx="559.1" cy="280.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p01 L-prism: 2.613 s</title></circle>
+<circle cx="419.7" cy="280.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p01 box: 0.348 s (rejected)</title></circle>
+<circle cx="544.2" cy="280.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p01 box: 2.105 s</title></circle>
+<circle cx="545.6" cy="280.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p01 box: 2.148 s</title></circle>
+<text x="712.0" y="284.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.87 s</text>
+<text x="240.0" y="304.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">support face removed</text>
+<circle cx="350.4" cy="300.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_support_face L-prism: 0.128 s (rejected)</title></circle>
+<circle cx="350.7" cy="300.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_support_face L-prism: 0.129 s (rejected)</title></circle>
+<circle cx="351.4" cy="300.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_support_face L-prism: 0.130 s (rejected)</title></circle>
+<circle cx="351.7" cy="300.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_support_face box: 0.130 s (rejected)</title></circle>
+<circle cx="349.0" cy="300.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_support_face box: 0.125 s (rejected)</title></circle>
+<circle cx="354.5" cy="300.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_support_face box: 0.136 s (rejected)</title></circle>
+<text x="712.0" y="304.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.13 s</text>
+<text x="240.0" y="324.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">24000 points</text>
+<circle cx="647.2" cy="320.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_24000 L-prism: 9.324 s</title></circle>
+<circle cx="655.5" cy="320.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_24000 L-prism: 10.522 s</title></circle>
+<circle cx="650.0" cy="320.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_24000 L-prism: 9.708 s</title></circle>
+<circle cx="662.8" cy="320.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_24000 box: 11.690 s</title></circle>
+<circle cx="389.7" cy="320.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>n_24000 box: 0.226 s (rejected)</title></circle>
+<circle cx="669.2" cy="320.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_24000 box: 12.823 s</title></circle>
+<text x="712.0" y="324.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 10.11 s</text>
+<text x="240.0" y="344.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">combined: intended</text>
+<circle cx="379.5" cy="340.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_intended L-prism: 0.195 s (rejected)</title></circle>
+<circle cx="378.3" cy="340.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_intended L-prism: 0.191 s (rejected)</title></circle>
+<circle cx="383.6" cy="340.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_intended L-prism: 0.207 s (rejected)</title></circle>
+<circle cx="366.5" cy="340.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_intended box: 0.161 s (rejected)</title></circle>
+<circle cx="375.8" cy="340.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_intended box: 0.185 s (rejected)</title></circle>
+<circle cx="380.0" cy="340.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_intended box: 0.196 s (rejected)</title></circle>
+<text x="712.0" y="344.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.19 s</text>
+<text x="240.0" y="364.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">noise 0.1 mm</text>
+<circle cx="542.5" cy="360.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p1 L-prism: 2.055 s</title></circle>
+<circle cx="515.1" cy="360.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p1 L-prism: 1.382 s</title></circle>
+<circle cx="358.2" cy="360.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>noise_0p1 L-prism: 0.143 s (rejected)</title></circle>
+<circle cx="554.3" cy="360.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p1 box: 2.435 s</title></circle>
+<circle cx="542.9" cy="360.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p1 box: 2.067 s</title></circle>
+<circle cx="570.6" cy="360.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>noise_0p1 box: 3.085 s</title></circle>
+<text x="712.0" y="364.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 2.06 s</text>
+<text x="240.0" y="384.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">outliers 2%</text>
+<circle cx="438.0" cy="380.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p02 L-prism: 0.454 s (rejected)</title></circle>
+<circle cx="529.0" cy="380.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p02 L-prism: 1.691 s</title></circle>
+<circle cx="521.8" cy="380.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p02 L-prism: 1.523 s</title></circle>
+<circle cx="426.8" cy="380.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p02 box: 0.386 s (rejected)</title></circle>
+<circle cx="537.5" cy="380.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p02 box: 1.912 s</title></circle>
+<circle cx="557.3" cy="380.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p02 box: 2.545 s</title></circle>
+<text x="712.0" y="384.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 1.61 s</text>
+<text x="240.0" y="404.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">outliers 5%</text>
+<circle cx="397.9" cy="400.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 L-prism: 0.254 s (rejected)</title></circle>
+<circle cx="529.3" cy="400.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>outl_0p05 L-prism: 1.698 s</title></circle>
+<circle cx="403.6" cy="400.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 L-prism: 0.276 s (rejected)</title></circle>
+<circle cx="410.4" cy="400.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 0.305 s (rejected)</title></circle>
+<circle cx="411.6" cy="400.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 0.310 s (rejected)</title></circle>
+<circle cx="418.8" cy="400.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p05 box: 0.344 s (rejected)</title></circle>
+<text x="712.0" y="404.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.31 s</text>
+<text x="240.0" y="424.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">1500 points</text>
+<circle cx="446.9" cy="420.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_1500 L-prism: 0.516 s</title></circle>
+<circle cx="423.2" cy="420.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_1500 L-prism: 0.366 s</title></circle>
+<circle cx="430.0" cy="420.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_1500 L-prism: 0.404 s</title></circle>
+<circle cx="420.1" cy="420.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_1500 box: 0.350 s</title></circle>
+<circle cx="437.6" cy="420.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_1500 box: 0.451 s</title></circle>
+<circle cx="414.4" cy="420.0" r="3.6" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>n_1500 box: 0.323 s</title></circle>
+<text x="712.0" y="424.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.39 s</text>
+<text x="240.0" y="444.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">combined: boundary</text>
+<circle cx="390.4" cy="440.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_boundary L-prism: 0.228 s (rejected)</title></circle>
+<circle cx="370.7" cy="440.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_boundary L-prism: 0.172 s (rejected)</title></circle>
+<circle cx="410.1" cy="440.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_boundary L-prism: 0.303 s (rejected)</title></circle>
+<circle cx="397.7" cy="440.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_boundary box: 0.254 s (rejected)</title></circle>
+<circle cx="378.6" cy="440.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_boundary box: 0.192 s (rejected)</title></circle>
+<circle cx="419.1" cy="440.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_boundary box: 0.345 s (rejected)</title></circle>
+<text x="712.0" y="444.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.24 s</text>
+<text x="240.0" y="464.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">outliers 15%</text>
+<circle cx="422.4" cy="460.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p15 L-prism: 0.362 s (rejected)</title></circle>
+<circle cx="420.2" cy="460.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p15 L-prism: 0.351 s (rejected)</title></circle>
+<circle cx="427.1" cy="460.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p15 L-prism: 0.388 s (rejected)</title></circle>
+<circle cx="430.3" cy="460.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p15 box: 0.406 s (rejected)</title></circle>
+<circle cx="426.4" cy="460.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p15 box: 0.384 s (rejected)</title></circle>
+<circle cx="437.3" cy="460.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>outl_0p15 box: 0.449 s (rejected)</title></circle>
+<text x="712.0" y="464.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.39 s</text>
+<text x="240.0" y="484.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">single view</text>
+<circle cx="333.7" cy="480.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_single_view L-prism: 0.101 s (rejected)</title></circle>
+<circle cx="323.5" cy="480.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_single_view L-prism: 0.087 s (rejected)</title></circle>
+<circle cx="328.0" cy="480.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_single_view L-prism: 0.093 s (rejected)</title></circle>
+<circle cx="341.1" cy="480.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_single_view box: 0.112 s (rejected)</title></circle>
+<circle cx="332.8" cy="480.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_single_view box: 0.099 s (rejected)</title></circle>
+<circle cx="334.1" cy="480.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>cov_single_view box: 0.101 s (rejected)</title></circle>
+<text x="712.0" y="484.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.10 s</text>
+<text x="240.0" y="504.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">combined: severe</text>
+<circle cx="367.3" cy="500.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_severe L-prism: 0.163 s (rejected)</title></circle>
+<circle cx="359.0" cy="500.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_severe L-prism: 0.145 s (rejected)</title></circle>
+<circle cx="374.3" cy="500.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_severe L-prism: 0.181 s (rejected)</title></circle>
+<circle cx="383.7" cy="500.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_severe box: 0.207 s (rejected)</title></circle>
+<circle cx="366.8" cy="500.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_severe box: 0.162 s (rejected)</title></circle>
+<circle cx="373.6" cy="500.0" r="3.6" fill="#ffffff" stroke="#666666" stroke-width="1.6"><title>comb_severe box: 0.179 s (rejected)</title></circle>
+<text x="712.0" y="504.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">median 0.17 s</text>
+<text x="16.0" y="576.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">Automatic runtime includes preprocessing, FPFH, RANSAC, ICP and the final assessment; local runtime is the optimizer only.</text>
+</svg>
