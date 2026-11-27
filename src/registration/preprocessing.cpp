@@ -72,6 +72,97 @@ double scale_by_max_abs(const Eigen::Vector3d& v, Eigen::Vector3d& scaled) {
     return m;
 }
 
+// Shared per-point checks (support and normal validity). Used by the
+// registration preprocessing and by estimate_cloud_normals so both apply the
+// identical criteria and messages. Nothing is repaired.
+struct PointCheck {
+    PreprocessingOutcome outcome = PreprocessingOutcome::Success;
+    std::string message;
+    std::optional<std::size_t> failure_index;
+    std::size_t min_neighbor_count = 0;
+    std::size_t max_neighbor_count = 0;
+};
+
+PointCheck point_fail(PreprocessingOutcome outcome, std::size_t index,
+                      const std::string& message) {
+    PointCheck c;
+    c.outcome = outcome;
+    c.failure_index = index;
+    c.message = message + std::to_string(index);
+    return c;
+}
+
+// Support criteria of SPEC §8.3 applied to the neighbourhood covariance
+// (documented in preprocessing.hpp). support must be non-empty.
+PointCheck check_support(const std::vector<NormalNeighborhood>& support,
+                         double rank_relative_tolerance,
+                         double rank_absolute_tolerance, double normal_radius) {
+    PointCheck result;
+    result.min_neighbor_count = support[0].neighbor_count;
+    result.max_neighbor_count = support[0].neighbor_count;
+    for (const NormalNeighborhood& s : support) {
+        result.min_neighbor_count =
+            std::min(result.min_neighbor_count, s.neighbor_count);
+        result.max_neighbor_count =
+            std::max(result.max_neighbor_count, s.neighbor_count);
+    }
+    for (std::size_t i = 0; i < support.size(); ++i) {
+        const NormalNeighborhood& s = support[i];
+        PointCheck bad;
+        if (!s.covariance_eigenvalues_mm2.allFinite()) {
+            bad = point_fail(PreprocessingOutcome::NonFinite, i,
+                             "non-finite neighbourhood eigenvalue at point ");
+        } else if (s.neighbor_count < 3) {
+            bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
+                             "fewer than 3 neighbours at point ");
+        } else {
+            const double sigma2 =
+                std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[1]));
+            const double sigma3 =
+                std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[2]));
+            if (sigma3 <= rank_absolute_tolerance * normal_radius) {
+                bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
+                                 "coincident neighbourhood at point ");
+            } else if (sigma2 <= rank_relative_tolerance * sigma3) {
+                bad = point_fail(PreprocessingOutcome::InsufficientGeometry, i,
+                                 "collinear neighbourhood at point ");
+            }
+        }
+        if (bad.outcome != PreprocessingOutcome::Success) {
+            bad.min_neighbor_count = result.min_neighbor_count;
+            bad.max_neighbor_count = result.max_neighbor_count;
+            return bad;
+        }
+    }
+    return result;
+}
+
+// Finite, non-zero, unit-norm check; normalises in place (scaled to avoid
+// overflow and underflow). On failure `normals` is partially normalised and
+// must be discarded by the caller.
+PointCheck normalise_normals(std::vector<Eigen::Vector3d>& normals) {
+    for (std::size_t i = 0; i < normals.size(); ++i) {
+        Eigen::Vector3d scaled;
+        if (!normals[i].allFinite()) {
+            return point_fail(PreprocessingOutcome::InvalidNormals, i,
+                              "non-finite normal at point ");
+        }
+        const double m = scale_by_max_abs(normals[i], scaled);
+        if (!(m > 0.0)) {
+            return point_fail(PreprocessingOutcome::InvalidNormals, i,
+                              "zero-norm normal at point ");
+        }
+        const Eigen::Vector3d unit = scaled / scaled.norm();
+        if (!unit.allFinite() ||
+            std::abs(unit.norm() - 1.0) > kUnitNormTolerance) {
+            return point_fail(PreprocessingOutcome::InvalidNormals, i,
+                              "normal fails the unit-norm check at point ");
+        }
+        normals[i] = unit;
+    }
+    return PointCheck{};
+}
+
 Status run(const PointCloud& input_mm, const PreprocessingParameters& params,
            RegistrationCloud& out, PreprocessingDiagnostics& diagnostics) {
     diagnostics.input_point_count = input_mm.size();
@@ -190,66 +281,21 @@ Status run(const PointCloud& input_mm, const PreprocessingParameters& params,
         return fail(diagnostics, PreprocessingOutcome::BackendFailure,
                     "backend returned a wrong normal or support count");
     }
-    diagnostics.min_neighbor_count = support[0].neighbor_count;
-    diagnostics.max_neighbor_count = support[0].neighbor_count;
-    for (const NormalNeighborhood& s : support) {
-        diagnostics.min_neighbor_count =
-            std::min(diagnostics.min_neighbor_count, s.neighbor_count);
-        diagnostics.max_neighbor_count =
-            std::max(diagnostics.max_neighbor_count, s.neighbor_count);
-    }
-    for (std::size_t i = 0; i < n; ++i) {
-        const NormalNeighborhood& s = support[i];
-        if (!s.covariance_eigenvalues_mm2.allFinite()) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::NonFinite,
-                        "non-finite neighbourhood eigenvalue at point " +
-                            std::to_string(i));
-        }
-        if (s.neighbor_count < 3) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::InsufficientGeometry,
-                        "fewer than 3 neighbours at point " + std::to_string(i));
-        }
-        const double sigma2 =
-            std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[1]));
-        const double sigma3 =
-            std::sqrt(std::max(0.0, s.covariance_eigenvalues_mm2[2]));
-        if (sigma3 <= params.rank_absolute_tolerance * normal_radius) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::InsufficientGeometry,
-                        "coincident neighbourhood at point " + std::to_string(i));
-        }
-        if (sigma2 <= params.rank_relative_tolerance * sigma3) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::InsufficientGeometry,
-                        "collinear neighbourhood at point " + std::to_string(i));
-        }
+    const PointCheck support_check =
+        check_support(support, params.rank_relative_tolerance,
+                      params.rank_absolute_tolerance, normal_radius);
+    diagnostics.min_neighbor_count = support_check.min_neighbor_count;
+    diagnostics.max_neighbor_count = support_check.max_neighbor_count;
+    if (support_check.outcome != PreprocessingOutcome::Success) {
+        diagnostics.failure_point_index = support_check.failure_index;
+        return fail(diagnostics, support_check.outcome, support_check.message);
     }
 
     // 5. Normal validation and normalisation.
-    for (std::size_t i = 0; i < n; ++i) {
-        Eigen::Vector3d scaled;
-        if (!normals[i].allFinite()) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::InvalidNormals,
-                        "non-finite normal at point " + std::to_string(i));
-        }
-        const double m = scale_by_max_abs(normals[i], scaled);
-        if (!(m > 0.0)) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::InvalidNormals,
-                        "zero-norm normal at point " + std::to_string(i));
-        }
-        const Eigen::Vector3d unit = scaled / scaled.norm();
-        if (!unit.allFinite() ||
-            std::abs(unit.norm() - 1.0) > kUnitNormTolerance) {
-            diagnostics.failure_point_index = i;
-            return fail(diagnostics, PreprocessingOutcome::InvalidNormals,
-                        "normal fails the unit-norm check at point " +
-                            std::to_string(i));
-        }
-        normals[i] = unit;
+    const PointCheck normal_check = normalise_normals(normals);
+    if (normal_check.outcome != PreprocessingOutcome::Success) {
+        diagnostics.failure_point_index = normal_check.failure_index;
+        return fail(diagnostics, normal_check.outcome, normal_check.message);
     }
 
     // 6. Orientation away from the centroid; ambiguity is recorded only.
@@ -354,6 +400,110 @@ Status prepare_registration_cloud(const PointCloud& input_mm,
     } catch (...) {
         return fail(diagnostics, PreprocessingOutcome::BackendFailure,
                     "unknown exception");
+    }
+}
+
+
+namespace {
+
+Status run_normals(const PointCloud& input_mm,
+                   const NormalEstimationParameters& params,
+                   std::vector<Eigen::Vector3d>& normals_out,
+                   NormalEstimationDiagnostics& diagnostics) {
+    diagnostics.input_point_count = input_mm.size();
+    auto nfail = [&](PreprocessingOutcome o, const std::string& m) {
+        diagnostics.outcome = o;
+        return Status::error("cloud normal estimation: " + m);
+    };
+
+    if (!finite_positive_with_square(params.radius_mm)) {
+        return nfail(PreprocessingOutcome::InvalidParameters,
+                     "radius must be finite and > 0 with a finite, > 0 square");
+    }
+    if (!max_nn_in_range(params.max_nn)) {
+        return nfail(PreprocessingOutcome::InvalidParameters,
+                     "max_nn must be in [3, INT_MAX]");
+    }
+    if (!std::isfinite(params.rank_relative_tolerance) ||
+        params.rank_relative_tolerance < 0.0 ||
+        params.rank_relative_tolerance >= 1.0) {
+        return nfail(PreprocessingOutcome::InvalidParameters,
+                     "rank_relative_tolerance must be finite and in [0, 1)");
+    }
+    if (!std::isfinite(params.rank_absolute_tolerance) ||
+        params.rank_absolute_tolerance < 0.0) {
+        return nfail(PreprocessingOutcome::InvalidParameters,
+                     "rank_absolute_tolerance must be finite and >= 0");
+    }
+    diagnostics.radius_mm = params.radius_mm;
+
+    const std::size_t n = input_mm.size();
+    if (n == 0) {
+        return nfail(PreprocessingOutcome::InvalidInput, "input cloud is empty");
+    }
+    if (n > static_cast<std::size_t>(INT_MAX)) {
+        return nfail(PreprocessingOutcome::InvalidInput,
+                     "input cloud exceeds the backend index range");
+    }
+    std::vector<Eigen::Vector3d> points;
+    points.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!input_mm.is_finite(i)) {
+            return nfail(PreprocessingOutcome::NonFinite,
+                         "non-finite input coordinate at index " +
+                             std::to_string(i));
+        }
+        points.push_back(input_mm.point_mm(i));
+    }
+
+    FeatureBackendOutcome backend = FeatureBackendOutcome::BackendFailure;
+    std::vector<Eigen::Vector3d> normals;
+    std::vector<NormalNeighborhood> support;
+    Status st = estimate_normals_with_support(
+        points, params.radius_mm, static_cast<int>(params.max_nn), normals,
+        support, backend);
+    if (!st.is_ok()) {
+        return nfail(map_adapter_outcome(backend), st.message());
+    }
+    if (normals.size() != n || support.size() != n) {
+        return nfail(PreprocessingOutcome::BackendFailure,
+                     "backend returned a wrong normal or support count");
+    }
+    const PointCheck support_check =
+        check_support(support, params.rank_relative_tolerance,
+                      params.rank_absolute_tolerance, params.radius_mm);
+    diagnostics.min_neighbor_count = support_check.min_neighbor_count;
+    diagnostics.max_neighbor_count = support_check.max_neighbor_count;
+    if (support_check.outcome != PreprocessingOutcome::Success) {
+        diagnostics.failure_point_index = support_check.failure_index;
+        return nfail(support_check.outcome, support_check.message);
+    }
+    const PointCheck normal_check = normalise_normals(normals);
+    if (normal_check.outcome != PreprocessingOutcome::Success) {
+        diagnostics.failure_point_index = normal_check.failure_index;
+        return nfail(normal_check.outcome, normal_check.message);
+    }
+    normals_out = std::move(normals);
+    diagnostics.outcome = PreprocessingOutcome::Success;
+    return Status::ok();
+}
+
+}  // namespace
+
+Status estimate_cloud_normals(const PointCloud& input_mm,
+                              const NormalEstimationParameters& params,
+                              std::vector<Eigen::Vector3d>& normals_out,
+                              NormalEstimationDiagnostics& diagnostics) {
+    diagnostics = NormalEstimationDiagnostics{};
+    try {
+        return run_normals(input_mm, params, normals_out, diagnostics);
+    } catch (const std::exception& e) {
+        diagnostics.outcome = PreprocessingOutcome::BackendFailure;
+        return Status::error(std::string("cloud normal estimation: exception: ") +
+                             e.what());
+    } catch (...) {
+        diagnostics.outcome = PreprocessingOutcome::BackendFailure;
+        return Status::error("cloud normal estimation: unknown exception");
     }
 }
 

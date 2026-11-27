@@ -150,7 +150,8 @@ add_library(scan_to_cad_registration STATIC
     src/registration/icp_eigen.cpp
     src/registration/preprocessing.cpp
     src/registration/ransac_global.cpp
-    src/registration/icp_open3d.cpp)
+    src/registration/icp_open3d.cpp
+    src/registration/auto_registration.cpp)
 target_link_libraries(scan_to_cad_registration
     PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
@@ -161,7 +162,9 @@ add_executable(registration_tests
     tests/registration/test_icp_eigen.cpp
     tests/registration/test_preprocessing.cpp
     tests/registration/test_ransac_global.cpp
-    tests/registration/test_icp_open3d.cpp)
+    tests/registration/test_icp_open3d.cpp
+    tests/registration/test_cloud_normals.cpp
+    tests/registration/test_auto_registration.cpp)
 # The preprocessing tests also sample the CAD fixture (cad, io); test code may
 # depend on any module (SPEC §3.2).
 target_link_libraries(registration_tests PRIVATE
@@ -208,3 +211,16 @@ target_compile_definitions(registration_demo_tests PRIVATE
 
 add_test(NAME registration_demo_tests COMMAND registration_demo_tests)
 set_tests_properties(registration_demo_tests PROPERTIES LABELS "unit;integration")
+
+# Integrated global-to-local registration validation driver. Validation code:
+# it may depend on ground truth (SPEC §10.4); the pipeline it calls receives
+# none of it. Nothing in the inspection path links this library.
+add_library(scan_to_cad_auto_registration_validation STATIC
+    src/validation/auto_registration_validation.cpp)
+target_link_libraries(scan_to_cad_auto_registration_validation
+    PUBLIC scan_to_cad_validation_export scan_to_cad_registration scan_to_cad_io
+           scan_to_cad_cad scan_to_cad_core)
+
+add_executable(auto_registration_validation apps/auto_registration_validation.cpp)
+target_link_libraries(auto_registration_validation
+    PRIVATE scan_to_cad_auto_registration_validation)

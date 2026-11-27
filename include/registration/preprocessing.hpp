@@ -201,6 +201,45 @@ struct PreprocessingDiagnostics {
     const PointCloud& input_mm, const PreprocessingParameters& params,
     RegistrationCloud& out, PreprocessingDiagnostics& diagnostics);
 
+// Normals-only estimation on an unmodified cloud (additive; used by the
+// point-to-plane target of the global-to-local pipeline, SPEC §8.1 step 5).
+//
+// Unlike prepare_registration_cloud, no voxel downsampling and no FPFH are
+// performed: normals_out has exactly one unit normal per input point, in the
+// input order, and the input coordinates and count are never altered. The
+// per-point support check (>= 3 neighbours, non-coincident, non-collinear
+// under the same criteria and messages as the registration preprocessing) and
+// the finite / non-zero / unit-norm validation are shared with
+// prepare_registration_cloud; any failing point fails the whole call (first
+// index reported) and nothing is repaired or substituted. Normals are NOT
+// oriented: the sign is the backend's arbitrary sign, which does not affect
+// the point-to-plane objective (icp_open3d.hpp). All parameters are explicit
+// configuration values with no defaults. `normals_out` is modified only on
+// Success; diagnostics are fully reset on every call. The outcome type is
+// PreprocessingOutcome (InvalidDescriptors is never produced). SPEC §8.5
+// mapping: not mapped (input/configuration or internal error, SPEC §17).
+struct NormalEstimationParameters {
+    double radius_mm;                  // finite, > 0, finite > 0 square
+    std::size_t max_nn;                // in [3, INT_MAX]
+    double rank_relative_tolerance;    // in [0, 1), as PreprocessingParameters
+    double rank_absolute_tolerance;    // >= 0, multiple of radius_mm
+};
+
+struct NormalEstimationDiagnostics {
+    PreprocessingOutcome outcome = PreprocessingOutcome::InvalidParameters;
+    std::size_t input_point_count = 0;
+    double radius_mm = 0.0;
+    std::size_t min_neighbor_count = 0;
+    std::size_t max_neighbor_count = 0;
+    std::optional<std::size_t> failure_point_index;
+};
+
+[[nodiscard]] Status estimate_cloud_normals(
+    const PointCloud& input_mm, const NormalEstimationParameters& params,
+    std::vector<Eigen::Vector3d>& normals_out,
+    NormalEstimationDiagnostics& diagnostics);
+
+
 }  // namespace scan_to_cad::registration
 
 #endif  // SCAN_TO_CAD_REGISTRATION_PREPROCESSING_HPP
