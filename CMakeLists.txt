@@ -181,7 +181,9 @@ set_tests_properties(registration_tests PROPERTIES
 
 # ICP convergence/summary serializers (SPEC §8.2, §14, §17): core and the ICP
 # header types only; no sim, no ground truth (SPEC §3.2, §10.4).
-add_library(scan_to_cad_validation_export STATIC src/validation/icp_export.cpp)
+add_library(scan_to_cad_validation_export STATIC
+    src/validation/icp_export.cpp
+    src/validation/validation_helpers.cpp)
 target_link_libraries(scan_to_cad_validation_export
     PUBLIC scan_to_cad_core)
 
@@ -224,3 +226,34 @@ target_link_libraries(scan_to_cad_auto_registration_validation
 add_executable(auto_registration_validation apps/auto_registration_validation.cpp)
 target_link_libraries(auto_registration_validation
     PRIVATE scan_to_cad_auto_registration_validation)
+
+# Registration robustness and comparison benchmark (SPEC §14, §16). Validation
+# code: it may depend on sim and on ground truth (SPEC §10.4); the registration
+# components it calls receive only the two clouds, the configuration and, for
+# the controlled local-optimizer protocol, an explicit initial transformation.
+# Nothing in the inspection path links this library.
+add_library(scan_to_cad_registration_benchmark STATIC
+    src/validation/benchmark_record.cpp
+    src/validation/benchmark_metrics.cpp
+    src/validation/benchmark_cases.cpp
+    src/validation/benchmark_runner.cpp)
+target_link_libraries(scan_to_cad_registration_benchmark
+    PUBLIC scan_to_cad_validation_export scan_to_cad_registration scan_to_cad_sim
+           scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+
+add_executable(registration_benchmark apps/registration_benchmark.cpp)
+target_link_libraries(registration_benchmark PRIVATE scan_to_cad_registration_benchmark)
+
+add_executable(registration_benchmark_tests tests/validation/test_registration_benchmark.cpp)
+target_link_libraries(registration_benchmark_tests PRIVATE
+    scan_to_cad_registration_benchmark GTest::gtest_main)
+target_compile_definitions(registration_benchmark_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_test(NAME registration_benchmark_tests COMMAND registration_benchmark_tests)
+# OMP_NUM_THREADS=1 gives single-thread Open3D execution for this test run
+# only (SPEC §14, §24 D10); production thread settings are not changed.
+set_tests_properties(registration_benchmark_tests PROPERTIES
+    LABELS "unit;integration"
+    ENVIRONMENT "OMP_NUM_THREADS=1")

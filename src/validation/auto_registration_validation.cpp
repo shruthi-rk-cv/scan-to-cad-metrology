@@ -122,6 +122,7 @@
 #include "io/ply_writer.hpp"
 #include "io/stl_loader.hpp"
 #include "validation/icp_export.hpp"
+#include "validation/validation_helpers.hpp"
 
 namespace scan_to_cad::validation {
 
@@ -138,103 +139,6 @@ using Eigen::Vector3d;
 constexpr std::uint64_t kCadSeed = 301;
 constexpr std::uint64_t kScanSeed = 302;
 constexpr std::size_t kSampleCount = 6000;
-constexpr double kVoxelMm = 3.0;
-constexpr double kEps = 2.220446049250313e-16;
-
-const char* pre_name(registration::PreprocessingOutcome o) {
-    using O = registration::PreprocessingOutcome;
-    switch (o) {
-        case O::Success: return "Success";
-        case O::InvalidParameters: return "InvalidParameters";
-        case O::InvalidInput: return "InvalidInput";
-        case O::NonFinite: return "NonFinite";
-        case O::InsufficientGeometry: return "InsufficientGeometry";
-        case O::InvalidNormals: return "InvalidNormals";
-        case O::InvalidDescriptors: return "InvalidDescriptors";
-        case O::BackendFailure: return "BackendFailure";
-    }
-    return "Unknown";
-}
-
-const char* global_name(registration::GlobalRegistrationOutcome o) {
-    using O = registration::GlobalRegistrationOutcome;
-    switch (o) {
-        case O::Success: return "Success";
-        case O::InvalidParameters: return "InvalidParameters";
-        case O::InvalidInput: return "InvalidInput";
-        case O::NonFinite: return "NonFinite";
-        case O::InsufficientFeatureCorrespondences:
-            return "InsufficientFeatureCorrespondences";
-        case O::DegenerateGeometry: return "DegenerateGeometry";
-        case O::NoConsensus: return "NoConsensus";
-        case O::InvalidTransformation: return "InvalidTransformation";
-        case O::InsufficientGeometricCorrespondences:
-            return "InsufficientGeometricCorrespondences";
-        case O::FitnessBelowFloor: return "FitnessBelowFloor";
-        case O::RmseAboveBound: return "RmseAboveBound";
-        case O::BackendFailure: return "BackendFailure";
-    }
-    return "Unknown";
-}
-
-const char* final_name(registration::FinalAssessmentOutcome o) {
-    using O = registration::FinalAssessmentOutcome;
-    switch (o) {
-        case O::NotRun: return "NotRun";
-        case O::Success: return "Success";
-        case O::CorrespondenceFailed: return "CorrespondenceFailed";
-        case O::FitnessBelowFloor: return "FitnessBelowFloor";
-        case O::RmseAboveBound: return "RmseAboveBound";
-        case O::InconsistentWithLocal: return "InconsistentWithLocal";
-        case O::InternalFailure: return "InternalFailure";
-    }
-    return "Unknown";
-}
-
-std::string component_outcome(const AutoRegistrationDiagnostics& d) {
-    switch (d.failed_component) {
-        case FailedComponent::None: return "Success";
-        case FailedComponent::Parameters:
-        case FailedComponent::Input: return "n/a";
-        case FailedComponent::ScanPreprocessing:
-            return pre_name(d.scan_preprocessing.outcome);
-        case FailedComponent::CadPreprocessing:
-            return pre_name(d.cad_preprocessing.outcome);
-        case FailedComponent::GlobalRegistration:
-            return global_name(d.global.outcome);
-        case FailedComponent::TargetNormals:
-            return pre_name(d.target_normals.outcome);
-        case FailedComponent::LocalRefinement:
-            return icp_outcome_name(d.icp().outcome);
-        case FailedComponent::FinalAssessment:
-            return final_name(d.final_assessment.outcome);
-    }
-    return "Unknown";
-}
-
-double rotation_error_rad(const RigidTransform& a, const RigidTransform& b) {
-    const Eigen::Matrix3d R = a.rotation() * b.rotation().transpose();
-    return Eigen::AngleAxisd(R).angle();
-}
-
-struct Displacement {
-    double rms_mm = 0.0;
-    double max_mm = 0.0;
-};
-
-// ||T_est p - T_true p|| over the same points (origin independent).
-Displacement displacement(const RigidTransform& est, const RigidTransform& ref,
-                          const std::vector<Vector3d>& pts) {
-    Displacement r;
-    double sum = 0.0;
-    for (const Vector3d& p : pts) {
-        const double x = (est.apply(p) - ref.apply(p)).norm();
-        sum += x * x;
-        r.max_mm = std::max(r.max_mm, x);
-    }
-    r.rms_mm = std::sqrt(sum / static_cast<double>(pts.size()));
-    return r;
-}
 
 std::string num(const std::optional<double>& v) {
     if (!v) return "";
@@ -259,74 +163,6 @@ Status write_cloud(const std::string& path, const RigidTransform* T,
     Status st = PointCloud::from_points(std::move(v), c);
     if (!st.is_ok()) return st;
     return write_ply_point_cloud(path, c);
-}
-
-AutoRegistrationParameters make_parameters(char configuration, LocalRefinementMethod m,
-                                           std::uint32_t seed, double scale_mm) {
-    AutoRegistrationParameters p{};
-    registration::PreprocessingParameters& pre = p.preprocessing;
-    pre.voxel_size_mm = kVoxelMm;
-    pre.normal_radius_factor = 2.5;
-    pre.normal_max_nn = 50;
-    pre.fpfh_radius_factor = 5.0;
-    pre.fpfh_max_nn = 300;
-    pre.normal_radius_override_mm = std::nullopt;
-    pre.fpfh_radius_override_mm = std::nullopt;
-    pre.min_downsampled_points = 20;
-    pre.rank_relative_tolerance = 0.01;
-    pre.rank_absolute_tolerance = 0.01;
-    pre.orientation_ambiguity_abs_cos = 0.05;
-
-    registration::GlobalRegistrationParameters& g = p.global;
-    g.voxel_size_mm = kVoxelMm;
-    g.ransac_distance_factor = 1.5;
-    g.evaluation_distance_factor = 1.0;
-    g.ransac_distance_override_mm = std::nullopt;
-    g.evaluation_distance_override_mm = std::nullopt;
-    g.edge_length_similarity = 0.9;
-    g.sample_size = 3;
-    g.max_iterations = 100000;
-    g.confidence = 0.999;
-    g.seed = seed;
-    g.min_mutual_correspondences = 20;
-    g.kabsch.tau_rel = 1e-3;
-    g.kabsch.tau_abs = 1e-6;
-    g.kabsch.coordinate_scale_mm = 100.0;
-    g.kabsch.rotation_tolerance = 1e-12;
-    g.min_geometric_correspondences = 20;
-    g.min_fitness = 0.5;
-    g.max_inlier_rmse_mm = configuration == 'A' ? 1.5 : 3.0;
-
-    p.method = m;
-    registration::IcpParameters& i = p.icp;
-    i.correspondence.max_distance_mm = 12.0;
-    i.correspondence.min_correspondences = 3;
-    i.kabsch.tau_rel = 1e-3;
-    i.kabsch.tau_abs = 1e-3;
-    i.kabsch.coordinate_scale_mm = scale_mm;
-    i.kabsch.rotation_tolerance = 1e-12;
-    i.max_iterations = 1000;
-    i.rotation_threshold_rad = 1e-8;
-    i.translation_threshold_mm = 1e-6;
-    i.min_fitness = 0.5;
-    i.max_inlier_rmse_mm = 2.0;
-    i.max_translation_from_initial_mm = 100.0;
-    i.max_rotation_from_initial_rad = 1.0;
-    if (m == LocalRefinementMethod::Open3dPointToPlane) {
-        i.rmse_increase_tolerance_mm = kVoxelMm / 20.0;
-        registration::PointToPlaneSettings s{};
-        s.target_normals.radius_mm = 2.5 * kVoxelMm;
-        s.target_normals.max_nn = 50;
-        s.target_normals.rank_relative_tolerance = 0.01;
-        s.target_normals.rank_absolute_tolerance = 0.01;
-        s.observability.tau_rel = 1e-4;
-        s.observability.tau_abs = 1e-6;
-        p.point_to_plane = s;
-    } else {
-        i.rmse_increase_tolerance_mm = 100.0 * kEps * scale_mm;
-        p.point_to_plane = std::nullopt;
-    }
-    return p;
 }
 
 struct Counts {
@@ -412,7 +248,7 @@ Status run_auto_registration_validation(const std::string& cad_path,
                 run.ransac_seed = seed;
 
                 const AutoRegistrationParameters params =
-                    make_parameters(cfg, m, seed, scale_mm);
+                    make_baseline_auto_parameters(cfg, m, seed, scale_mm);
                 AutoRegistrationResult result;
                 AutoRegistrationDiagnostics d;
                 const Status rs =
@@ -423,7 +259,7 @@ Status run_auto_registration_validation(const std::string& cad_path,
 
                 run.outcome = d.outcome;
                 run.failed_component = d.failed_component;
-                run.component_outcome = component_outcome(d);
+                run.component_outcome = auto_component_outcome_name(d);
                 run.message = d.message;
                 run.times = d.times;
                 run.coarse_accepted = d.coarse_transform_valid;
