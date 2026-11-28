@@ -52,6 +52,34 @@ struct MeshBounds {
     const TriangleMesh& mesh, const std::vector<std::size_t>& triangle_indices,
     double& volume_mm3);
 
+// Feature of triangle i on which its closest point to a query lies. Edge01
+// joins vertices 0 and 1 of the triangle (as stored), Edge12 joins 1 and 2,
+// Edge20 joins 2 and 0. The label is the region of the Voronoi partition in
+// which the query falls; for a query exactly on a region boundary either
+// neighbouring label may be returned, but the closest point is the same.
+enum class TriangleRegion {
+    Interior,
+    Edge01,
+    Edge12,
+    Edge20,
+    Vertex0,
+    Vertex1,
+    Vertex2
+};
+
+// Closest point of triangle i (a closed, flat triangle) to the query p, in
+// mm, in double precision. The result is the exact closest point of the
+// triangle as stored, up to double rounding; it is not an estimate of the
+// distance to the whole mesh. Errors: index out of range, non-finite query,
+// degenerate triangle (zero area as defined above; the closest point of a
+// degenerate triangle is not defined by this function), or a non-finite
+// intermediate. On error the outputs are left unchanged.
+[[nodiscard]] Status closest_point_on_triangle(const TriangleMesh& mesh,
+                                               std::size_t i,
+                                               const Eigen::Vector3d& p_mm,
+                                               Eigen::Vector3d& closest_mm,
+                                               TriangleRegion& region);
+
 // Axis-aligned bounds over all vertices of the mesh.
 [[nodiscard]] Status mesh_bounds(const TriangleMesh& mesh, MeshBounds& bounds);
 

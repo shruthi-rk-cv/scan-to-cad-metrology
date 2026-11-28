@@ -169,4 +169,88 @@ Status mesh_bounds(const TriangleMesh& mesh, MeshBounds& bounds) {
     return Status::ok();
 }
 
+Status closest_point_on_triangle(const TriangleMesh& mesh, std::size_t i,
+                                 const Eigen::Vector3d& p_mm,
+                                 Eigen::Vector3d& closest_mm,
+                                 TriangleRegion& region) {
+    Eigen::Vector3d cross;
+    Status s = cross_of(mesh, i, cross);
+    if (!s.is_ok()) {
+        return s;
+    }
+    if (!p_mm.allFinite()) {
+        return Status::error("query point is not finite");
+    }
+    const TriangleMesh::Triangle& t = mesh.triangle(i);
+    if (has_repeated_index(t) || is_zero(cross)) {
+        return Status::error("triangle " + std::to_string(i) +
+                             " is degenerate; closest point is not defined");
+    }
+
+    // Region classification by the Voronoi regions of the triangle features
+    // (Ericson, Real-Time Collision Detection, 5.1.5), evaluated in double.
+    const Eigen::Vector3d& a = mesh.vertex_mm(static_cast<std::size_t>(t[0]));
+    const Eigen::Vector3d& b = mesh.vertex_mm(static_cast<std::size_t>(t[1]));
+    const Eigen::Vector3d& c = mesh.vertex_mm(static_cast<std::size_t>(t[2]));
+    const Eigen::Vector3d ab = b - a;
+    const Eigen::Vector3d ac = c - a;
+
+    Eigen::Vector3d q;
+    TriangleRegion r;
+
+    const Eigen::Vector3d ap = p_mm - a;
+    const double d1 = ab.dot(ap);
+    const double d2 = ac.dot(ap);
+    const Eigen::Vector3d bp = p_mm - b;
+    const double d3 = ab.dot(bp);
+    const double d4 = ac.dot(bp);
+    const Eigen::Vector3d cp = p_mm - c;
+    const double d5 = ab.dot(cp);
+    const double d6 = ac.dot(cp);
+    const double vc = d1 * d4 - d3 * d2;
+    const double vb = d5 * d2 - d1 * d6;
+    const double va = d3 * d6 - d5 * d4;
+
+    if (d1 <= 0.0 && d2 <= 0.0) {
+        q = a;
+        r = TriangleRegion::Vertex0;
+    } else if (d3 >= 0.0 && d4 <= d3) {
+        q = b;
+        r = TriangleRegion::Vertex1;
+    } else if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+        q = a + ab * (d1 / (d1 - d3));
+        r = TriangleRegion::Edge01;
+    } else if (d6 >= 0.0 && d5 <= d6) {
+        q = c;
+        r = TriangleRegion::Vertex2;
+    } else if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+        q = a + ac * (d2 / (d2 - d6));
+        r = TriangleRegion::Edge20;
+    } else if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+        q = b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+        r = TriangleRegion::Edge12;
+    } else {
+        // The query projects into the interior: orthogonal projection onto
+        // the triangle plane, q = p - n (n . (p - a)) / |n|^2, n = ab x ac.
+        // This equals a + v ab + w ac with v = vb / (va + vb + vc) and
+        // w = vc / (va + vb + vc), since va + vb + vc = |ab|^2 |ac|^2 -
+        // (ab . ac)^2 = |n|^2 (Lagrange identity). The projection form is
+        // used because that sum is a difference of fourth-power products
+        // and loses its significant digits on thin slivers, whereas |n|^2
+        // follows from the cross product.
+        const double n2 = cross.squaredNorm();
+        if (!std::isfinite(n2) || n2 <= 0.0) {
+            return non_finite("triangle normal norm", i);
+        }
+        q = p_mm - cross * (cross.dot(ap) / n2);
+        r = TriangleRegion::Interior;
+    }
+    if (!q.allFinite()) {
+        return non_finite("closest point", i);
+    }
+    closest_mm = q;
+    region = r;
+    return Status::ok();
+}
+
 }  // namespace scan_to_cad

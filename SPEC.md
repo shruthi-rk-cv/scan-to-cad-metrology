@@ -167,6 +167,7 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
   - a KD-tree wrapper around `open3d::geometry::KDTreeFlann` for nearest-neighbour and radius queries, used by `registration`, `inspection` and `cad`;
   - mesh-distance queries (closest point and signed distance) through the tensor `RaycastingScene` of Open3D 0.19;
   - the Open3D reference ICP runs used in the comparison harness.
+- Float32 candidate selection (recorded 2026-11-28): The RaycastingScene closest-triangle query operates in Float32. Its selected triangle is a candidate, and the reported closest point and unsigned distance SHALL be computed in double precision on the corresponding original CAD triangle (Section 13). The backend closest point SHALL be checked against the double-precision refinement using a documented, scale-aware numerical consistency allowance independent of manufacturing tolerances (Section 12). The allowance uses 16 × Float32 machine epsilon × the maximum of the mesh coordinate scale and the query-point infinity norm. This allowance is a consistency safeguard, not a bound on global nearest-surface accuracy. Float32 candidate selection may select a different triangle, particularly near ties.
 - Project types cross the adapter boundary as Eigen types and plain arrays.
 
 ---
