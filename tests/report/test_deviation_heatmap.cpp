@@ -16,7 +16,7 @@
 
 #include "open3d_ply_loader.hpp"
 #include "report/deviation_heatmap.hpp"
-#include "report_fixture.hpp"
+#include "inspection_report_fixture.hpp"
 
 namespace {
 
@@ -41,7 +41,8 @@ protected:
 };
 
 void expect_identities(const HeatmapSummary& h) {
-    EXPECT_EQ(h.vertices + h.omitted_non_finite_scan + h.omitted_non_finite_aligned,
+    EXPECT_EQ(h.vertices + h.omitted_non_finite_scan + h.omitted_outside_roi +
+                  h.omitted_non_finite_aligned,
               h.input_points);
     EXPECT_EQ(h.colored_valid + h.sign_undetermined + h.no_measurement, h.vertices);
     EXPECT_EQ(h.clipped_low + h.at_low_endpoint + h.strictly_inside +
@@ -232,6 +233,40 @@ TEST(ReportStructure, ProductionSourcesAreIndependentOfSimAndOpen3D) {
         }
     }
     EXPECT_GE(scanned, 10u);
+}
+
+TEST_F(HeatmapTest, RoiOmissionAccountingWithInspectionResults) {
+    // Points 1 and 7 of mixed_points() have their closest CAD point outside the ROI.
+    Pipeline p(cube8(), mixed_points(), band(1.0, 1.0));
+    const auto roi = box(Vector3d(0, 0, 5), Vector3d(8, 8, 8));
+    const InspectionPopulation pop = p.population(roi);
+    const InspectionExportContext ctx{p.band_, p.cls, pop, roi};
+    const DeviationExportInput with{p.m.scan, p.m.T, p.m.mesh, p.m.u, p.m.g, p.m.decision,
+                                    PointSource::Synthetic, &ctx};
+    DeviationExportInput without = with;
+    without.inspection = nullptr;
+
+    PointCloud v1, v0;
+    std::vector<Rgb8> c1, c0;
+    HeatmapSummary h1, h0;
+    ASSERT_TRUE(build_deviation_heatmap(with, HeatmapConfig{2.0}, v1, c1, h1).is_ok());
+    ASSERT_TRUE(build_deviation_heatmap(without, HeatmapConfig{2.0}, v0, c0, h0).is_ok());
+    expect_identities(h1);
+    expect_identities(h0);
+    EXPECT_EQ(h0.omitted_outside_roi, 0u);  // deviation-only behaviour unchanged
+    EXPECT_EQ(h0.vertices, 7u);
+    EXPECT_EQ(h1.omitted_outside_roi, pop.ledger.excluded_outside_roi);
+    EXPECT_EQ(h1.omitted_outside_roi, 2u);
+    EXPECT_EQ(h1.omitted_non_finite_scan, pop.ledger.excluded_non_finite);
+    EXPECT_EQ(h1.vertices, pop.ledger.evaluated);  // finite evaluated points
+    // Colours and positions of the retained points are those of the deviation-only heatmap
+    // (input order, points 1 and 7 dropped from the 7 finite points 0,1,2,4,5,6,7).
+    const std::size_t keep[5] = {0, 2, 3, 4, 5};
+    ASSERT_EQ(v1.size(), 5u);
+    for (std::size_t k = 0; k < 5; ++k) {
+        EXPECT_EQ(v1.point_mm(k), v0.point_mm(keep[k]));
+        EXPECT_TRUE(c1[k] == c0[keep[k]]);
+    }
 }
 
 }  // namespace

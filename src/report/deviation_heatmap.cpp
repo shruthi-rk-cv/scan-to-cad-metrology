@@ -72,6 +72,11 @@ Status build_deviation_heatmap(const DeviationExportInput& in,
             ++h.omitted_non_finite_scan;
             continue;
         }
+        if (in.inspection != nullptr &&
+            in.inspection->population.dispositions[i] == PointDisposition::ExcludedOutsideRoi) {
+            ++h.omitted_outside_roi;  // not part of the inspected region (SPEC §18.3)
+            continue;
+        }
         const Eigen::Vector3d aligned = in.T_scan_to_cad.apply(in.scan_mm.point_mm(i));
         if (!aligned.allFinite()) {
             ++h.omitted_non_finite_aligned;
@@ -108,7 +113,8 @@ Status build_deviation_heatmap(const DeviationExportInput& in,
     }
     h.vertices = pts.size();
     const bool ok =
-        h.vertices + h.omitted_non_finite_scan + h.omitted_non_finite_aligned ==
+        h.vertices + h.omitted_non_finite_scan + h.omitted_outside_roi +
+                h.omitted_non_finite_aligned ==
             h.input_points &&
         h.colored_valid + h.sign_undetermined + h.no_measurement == h.vertices &&
         h.clipped_low + h.at_low_endpoint + h.strictly_inside + h.at_high_endpoint +
@@ -116,6 +122,12 @@ Status build_deviation_heatmap(const DeviationExportInput& in,
             h.colored_valid;
     if (!ok) {
         return Status::error("heatmap: accounting identity violated (internal error)");
+    }
+    if (pts.empty() && config.allow_empty) {
+        vertices = PointCloud();
+        colors.clear();
+        summary = h;
+        return Status::ok();
     }
     PointCloud cloud;
     s = PointCloud::from_points(std::move(pts), cloud);

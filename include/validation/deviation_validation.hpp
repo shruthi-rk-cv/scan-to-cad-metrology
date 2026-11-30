@@ -51,6 +51,7 @@
 #include "deviation/point_to_mesh_deviation.hpp"
 #include "deviation/signed_deviation.hpp"
 #include "report/deviation_heatmap.hpp"
+#include "sim/defect_injection.hpp"
 
 namespace scan_to_cad::validation {
 
@@ -152,6 +153,16 @@ struct DeviationCaseRun {
 
 // Visualization range used for every case (not a tolerance, SPEC §12).
 inline constexpr double kHeatmapRangeMm = 0.5;
+
+// Scan sample count and sampling seed of every fixture case (shared with the
+// inspection validation, which uses the same fixture and defects).
+inline constexpr std::size_t kSampleCount = 20000;
+inline constexpr std::uint64_t kSamplingSeed = 20240601;
+
+// The injected defect of a case on the package-box fixture (face 3, centre
+// barycentric (0.25, 0.25, 0.5), support radius 5 mm; Gaussian bump +0.5 mm
+// with sigma 2 mm, or flat pocket -0.5 mm). Empty for DefectKind::None.
+[[nodiscard]] std::vector<DefectSpec> make_defects(DefectKind kind);
 
 // Runs one case on the STL at `cad_path` (millimetres). A non-OK Status is a
 // harness or production-code error; measurement failures are recorded in the

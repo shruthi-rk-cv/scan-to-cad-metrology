@@ -22,6 +22,13 @@
 // Values beyond the range take the end colour. Normal-projected values are
 // not coloured.
 //
+// Inspection results (SPEC §18.3). When DeviationExportInput::inspection is
+// set, points with the disposition ExcludedOutsideRoi are omitted and counted
+// in omitted_outside_roi, so that the vertices are the evaluated points with
+// a finite aligned position. Colours, range accounting and the treatment of
+// query failures, ambiguous signs and non-finite points are unchanged. Without
+// inspection results the output is that of the deviation-only heatmap.
+//
 // R is the explicitly configured visualization range in millimetres: finite
 // and positive, no default, independent of any manufacturing tolerance
 // (SPEC §12).
@@ -31,8 +38,8 @@
 // at_high_endpoint (== R) or clipped_high (value > R). The low end is -R for
 // the diverging map and 0 for the sequential map. Identities checked before
 // writing (a violation is an internal error and nothing is written):
-//   vertices + omitted_non_finite_scan + omitted_non_finite_aligned
-//       == input_points
+//   vertices + omitted_non_finite_scan + omitted_outside_roi
+//       + omitted_non_finite_aligned == input_points
 //   colored_valid + sign_undetermined + no_measurement == vertices
 //   clipped_low + at_low_endpoint + strictly_inside + at_high_endpoint
 //       + clipped_high == colored_valid
@@ -56,6 +63,13 @@ inline constexpr Rgb8 kHeatmapNoMeasurementColor{128, 128, 128};
 
 struct HeatmapConfig {
     double range_mm = 0.0;  // no default: must be set, finite and > 0
+    // false (default): a heatmap without any vertex is an error ("no point can
+    // be written"). true: a structurally valid input without eligible vertices
+    // (for example every point excluded or outside the ROI, a legitimate
+    // insufficient-coverage outcome) returns success with an empty vertex set,
+    // empty colours and the complete omission accounting; no vertex is
+    // fabricated. Range, consistency and backend errors are never suppressed.
+    bool allow_empty = false;
 };
 
 struct HeatmapSummary {
@@ -65,6 +79,9 @@ struct HeatmapSummary {
     std::size_t vertices = 0;
     std::size_t omitted_non_finite_scan = 0;
     std::size_t omitted_non_finite_aligned = 0;
+    // Valid measurements whose closest point is outside the ROI; nonzero only
+    // when inspection results are attached (see below).
+    std::size_t omitted_outside_roi = 0;
     std::size_t colored_valid = 0;
     std::size_t sign_undetermined = 0;
     std::size_t no_measurement = 0;

@@ -112,10 +112,32 @@ void append_row(std::string& out, const DeviationExportInput& in, std::size_t i)
     field_real(out, g.signed_measurement ? &g.signed_measurement->signed_distance_mm
                                          : nullptr);
     field_real(out, u.is_valid() ? &u.measurement->distance_mm : nullptr);
-    out.push_back(',');  // in_tolerance: always unavailable
+    // in_tolerance: the classification, when inspection results are attached;
+    // empty for Indeterminate and Unavailable points and without a context.
+    out.push_back(',');
+    if (in.inspection != nullptr) {
+        const std::optional<bool> tol = in.inspection->classification.points[i].in_tolerance();
+        if (tol.has_value()) {
+            out += *tol ? "true" : "false";
+        }
+    }
     field_text(out, in.decision.mode == DeviationMode::Signed ? "SIGNED"
                                                               : "UNSIGNED_FALLBACK");
-    field_text(out, finite ? "EVALUATED" : "EXCLUDED_NON_FINITE");
+    if (in.inspection != nullptr) {
+        switch (in.inspection->population.dispositions[i]) {
+            case PointDisposition::ExcludedNonFinite:
+                field_text(out, "EXCLUDED_NON_FINITE");
+                break;
+            case PointDisposition::ExcludedOutsideRoi:
+                field_text(out, "EXCLUDED_OUTSIDE_ROI");
+                break;
+            case PointDisposition::Evaluated:
+                field_text(out, "EVALUATED");
+                break;
+        }
+    } else {
+        field_text(out, finite ? "EVALUATED" : "EXCLUDED_NON_FINITE");
+    }
     field_text(out, !finite ? "NOT_EVALUATED"
                             : (u.is_valid() ? "VALID" : "QUERY_FAILED"));
     for (int k = 0; k < 3; ++k) {

@@ -17,10 +17,19 @@
 //  - Columns 1 to 12 are those of SPEC §11.3 in SPEC order.
 //  - An unavailable value is an empty field. It is never NaN, Inf or a
 //    fabricated zero. signed_dev_mm is present only for a Determined sign;
-//    in_tolerance is always empty because no tolerance evaluation exists yet
-//    (SPEC §9.2); no point is classified here.
+//    in_tolerance is empty without inspection results (no point is classified
+//    by the deviation-only export). With an InspectionExportContext it is
+//    "true" (InTolerance) or "false" (OutOfTolerance, including isolated and
+//    undersupported exceedances and members of defect regions), and empty for
+//    Indeterminate, query-failed and non-finite points; the other columns
+//    (measurement_status, sign_state, point_disposition) tell the empty cases
+//    apart. A valid measurement whose closest point lies outside the ROI keeps
+//    its original pre-ROI classification and measurement values; only its
+//    point_disposition is EXCLUDED_OUTSIDE_ROI, and it does not contribute to
+//    the verdict (SPEC §9.5).
 //  - deviation_mode is SIGNED or UNSIGNED_FALLBACK on every row.
-//  - point_disposition: EVALUATED, EXCLUDED_NON_FINITE.
+//  - point_disposition: EVALUATED, EXCLUDED_NON_FINITE; with inspection results
+//    also EXCLUDED_OUTSIDE_ROI.
 //  - measurement_status: VALID, QUERY_FAILED (evaluated, no measurement),
 //    NOT_EVALUATED (non-finite point).
 //  - sign_state: NOT_ATTEMPTED, NO_UNSIGNED_MEASUREMENT, DETERMINED,

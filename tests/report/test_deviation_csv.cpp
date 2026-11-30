@@ -20,7 +20,7 @@
 #include <gtest/gtest.h>
 
 #include "report/deviation_csv.hpp"
-#include "report_fixture.hpp"
+#include "inspection_report_fixture.hpp"
 
 namespace {
 
@@ -286,6 +286,172 @@ TEST_F(DeviationCsvTest, WriteIsAtomicAndSafe) {
     for (const auto& e : fs::directory_iterator(dir_)) {
         EXPECT_EQ(e.path().string().find(".tmp."), std::string::npos) << e.path();
     }
+}
+
+// ---------------------------------------------------------------------------
+// Inspection results attached to the export (SPEC §9.2, §11.3).
+// Fixture: mixed_points() on the 8 mm cube; signed distances 0:+2, 1:+3, 2:-2,
+// 3: non-finite, 4: query failed, 5: 0 (on surface), 6: ambiguous (2^-20),
+// 7: +0.5. Manufacturing limits are chosen by each test (SPEC §12).
+// ---------------------------------------------------------------------------
+
+struct WithInspection {
+    Pipeline p;
+    std::optional<InspectionRegion> region;
+    InspectionPopulation pop;
+    InspectionExportContext ctx;
+    DeviationExportInput in;
+    WithInspection(const ToleranceBand& b, std::optional<InspectionRegion> r = std::nullopt)
+        : p(cube8(), mixed_points(), b),
+          region(r),
+          pop(p.population(r)),
+          ctx{p.band_, p.cls, pop, r},
+          in{p.m.scan, p.m.T, p.m.mesh, p.m.u, p.m.g, p.m.decision, PointSource::Synthetic, &ctx} {}
+};
+
+TEST_F(DeviationCsvTest, InspectionToleranceValuesAndBlankSemantics) {
+    WithInspection w(band(1.0, 1.0));
+    std::string csv;
+    ASSERT_TRUE(serialize_deviation_csv(w.in, csv).is_ok());
+    const auto rows = parse(csv);
+    ASSERT_EQ(rows.size(), 9u);
+    const char* expected[8] = {"false", "false", "false", "", "", "true", "true", "true"};
+    for (std::size_t i = 0; i < 8; ++i) {
+        EXPECT_EQ(rows[i + 1][kInTol], expected[i]) << "row " << i;
+    }
+    EXPECT_EQ(rows[4][kDisposition], "EXCLUDED_NON_FINITE");  // blank: non-finite
+    EXPECT_EQ(rows[5][kStatus], "QUERY_FAILED");              // blank: query failed
+    EXPECT_EQ(rows[1][kStatus], "VALID");
+    // Counts equal the classification ledger.
+    std::size_t t = 0, f = 0, e = 0;
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        (rows[i][kInTol] == "true" ? t : rows[i][kInTol] == "false" ? f : e)++;
+    }
+    EXPECT_EQ(t, w.p.cls.ledger.in_tolerance);
+    EXPECT_EQ(f, w.p.cls.ledger.out_of_tolerance);
+    EXPECT_EQ(e, w.p.cls.ledger.indeterminate + w.p.cls.ledger.query_failed +
+                     w.p.cls.ledger.excluded_non_finite);
+}
+
+TEST_F(DeviationCsvTest, IndeterminateStaysValidWithBlankToleranceAndSeparateSignState) {
+    WithInspection w(band(0.0, 1.0));  // ambiguous sign with 0 < a <= 1: Indeterminate
+    std::string csv;
+    ASSERT_TRUE(serialize_deviation_csv(w.in, csv).is_ok());
+    const auto rows = parse(csv);
+    EXPECT_EQ(rows[7][kInTol], "");
+    EXPECT_EQ(rows[7][kStatus], "VALID");
+    EXPECT_EQ(rows[7][kSignState], "AMBIGUOUS");
+    EXPECT_EQ(rows[7][kDisposition], "EVALUATED");
+    EXPECT_NE(rows[7][kAbs], "");  // the measurement is kept
+    EXPECT_EQ(w.pop.ledger.indeterminate, 1u);
+}
+
+TEST_F(DeviationCsvTest, OutsideRoiMeasurementsKeepClassificationButDoNotCountInTheVerdictLedger) {
+    WithInspection w(band(1.0, 1.0), box(Vector3d(0, 0, 5), Vector3d(8, 8, 8)));
+    std::string csv;
+    ASSERT_TRUE(serialize_deviation_csv(w.in, csv).is_ok());
+    const auto rows = parse(csv);
+    // 1 (+3, closest point (4,4,0)) and 7 (+0.5, closest point (0,4,4)) lie outside the ROI.
+    EXPECT_EQ(rows[2][kDisposition], "EXCLUDED_OUTSIDE_ROI");
+    EXPECT_EQ(rows[2][kInTol], "false");  // original pre-ROI classification retained
+    EXPECT_EQ(rows[2][kStatus], "VALID");
+    EXPECT_EQ(rows[2][kAbs], "3.000000000");  // measurement preserved
+    EXPECT_EQ(rows[8][kDisposition], "EXCLUDED_OUTSIDE_ROI");
+    EXPECT_EQ(rows[8][kInTol], "true");
+    // The failed query is conservatively retained as evaluated (SPEC §9.4).
+    EXPECT_EQ(rows[5][kDisposition], "EVALUATED");
+    const InspectionLedger& l = w.pop.ledger;
+    EXPECT_EQ(l.excluded_outside_roi, 2u);
+    EXPECT_EQ(l.outside_roi_out_of_tolerance, 1u);
+    EXPECT_EQ(l.outside_roi_in_tolerance, 1u);
+    // Inside the ROI only points 0 and 2 are out of tolerance: the outside one
+    // does not enter the required-region ledger.
+    EXPECT_EQ(l.out_of_tolerance, 2u);
+    std::size_t outside = 0, evaluated = 0;
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        outside += rows[i][kDisposition] == "EXCLUDED_OUTSIDE_ROI";
+        evaluated += rows[i][kDisposition] == "EVALUATED";
+    }
+    EXPECT_EQ(outside, l.excluded_outside_roi);
+    EXPECT_EQ(evaluated, l.evaluated);
+}
+
+TEST_F(DeviationCsvTest, InspectionContextOnlyChangesToleranceAndDispositionColumns) {
+    WithInspection w(band(1.0, 1.0));
+    std::string with_ctx, without;
+    ASSERT_TRUE(serialize_deviation_csv(w.in, with_ctx).is_ok());
+    DeviationExportInput plain = w.in;
+    plain.inspection = nullptr;
+    ASSERT_TRUE(serialize_deviation_csv(plain, without).is_ok());
+    const auto a = parse(with_ctx), b = parse(without);
+    ASSERT_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        for (int c = 0; c < kColumns; ++c) {
+            if (c == kInTol && i > 0) {
+                EXPECT_EQ(b[i][c], "");  // deviation-only: always unavailable
+                continue;
+            }
+            EXPECT_EQ(a[i][c], b[i][c]) << "row " << i << " col " << c;
+        }
+    }
+}
+
+TEST_F(DeviationCsvTest, MismatchedInspectionResultsAreRejected) {
+    WithInspection w(band(1.0, 1.0));
+    std::string csv = "unchanged";
+    // A classification that agrees in fingerprint and size but used another band.
+    {
+        const ToleranceBand other = band(0.1, 0.1);
+        InspectionExportContext c{other, w.p.cls, w.pop, std::nullopt};
+        DeviationExportInput in = w.in;
+        in.inspection = &c;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+        EXPECT_EQ(csv, "unchanged");
+    }
+    // A classification (and population) of another scan with the same size and mesh.
+    {
+        Pipeline q(cube8(), {Vector3d(4, 2, 10), Vector3d(4, 4, -3), Vector3d(4, 4, 6),
+                             Vector3d(std::nan(""), 0, 0), Vector3d(1e39, 0, 0), Vector3d(4, 4, 9),
+                             Vector3d(4, 4, 7), Vector3d(-0.5, 4, 4)},
+                   band(1.0, 1.0));
+        const InspectionPopulation qp = q.population();
+        InspectionExportContext c{q.band_, q.cls, qp, std::nullopt};
+        DeviationExportInput in = w.in;
+        in.inspection = &c;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+    }
+    // Population computed without the ROI that the context declares, and vice versa.
+    {
+        InspectionExportContext c{w.p.band_, w.p.cls, w.pop,
+                                  box(Vector3d(0, 0, 5), Vector3d(8, 8, 8))};
+        DeviationExportInput in = w.in;
+        in.inspection = &c;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+        const InspectionPopulation roi_pop = w.p.population(box(Vector3d(0, 0, 5), Vector3d(8, 8, 8)));
+        InspectionExportContext d{w.p.band_, w.p.cls, roi_pop, std::nullopt};
+        in.inspection = &d;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+    }
+    // Tampered disposition and tampered ledger.
+    {
+        InspectionPopulation bad = w.pop;
+        bad.dispositions[0] = PointDisposition::ExcludedOutsideRoi;
+        InspectionExportContext c{w.p.band_, w.p.cls, bad, std::nullopt};
+        DeviationExportInput in = w.in;
+        in.inspection = &c;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+        InspectionPopulation bad2 = w.pop;
+        bad2.ledger.in_tolerance += 1;
+        InspectionExportContext d{w.p.band_, w.p.cls, bad2, std::nullopt};
+        in.inspection = &d;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+        InspectionPopulation bad3 = w.pop;
+        bad3.mesh_fingerprint ^= 1;
+        InspectionExportContext e{w.p.band_, w.p.cls, bad3, std::nullopt};
+        in.inspection = &e;
+        EXPECT_FALSE(serialize_deviation_csv(in, csv).is_ok());
+    }
+    EXPECT_EQ(csv, "unchanged");
 }
 
 }  // namespace

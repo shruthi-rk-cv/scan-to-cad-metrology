@@ -84,15 +84,20 @@ add_library(scan_to_cad_inspection STATIC
 target_link_libraries(scan_to_cad_inspection
     PUBLIC scan_to_cad_deviation scan_to_cad_cad scan_to_cad_core)
 
-# Per-point deviation CSV and colored PLY heatmap (SPEC §6.8, §18.2, §18.3).
-# Depends on deviation, io, cad and core only; no sim dependency (SPEC §3.2,
-# §10.4). Open3D is not used by this library.
+# Per-point deviation CSV, colored PLY heatmap, JSON and HTML inspection
+# reports and artifact publication (SPEC §6.8, §18). Depends on inspection,
+# deviation, io, cad and core only; no sim dependency (SPEC §3.2, §10.4).
+# Open3D is not used by this library.
 add_library(scan_to_cad_report STATIC
     src/report/deviation_export.cpp
     src/report/deviation_csv.cpp
-    src/report/deviation_heatmap.cpp)
+    src/report/deviation_heatmap.cpp
+    src/report/json_writer.cpp
+    src/report/inspection_report.cpp
+    src/report/inspection_publish.cpp)
 target_link_libraries(scan_to_cad_report
-    PUBLIC scan_to_cad_deviation scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+    PUBLIC scan_to_cad_inspection scan_to_cad_deviation scan_to_cad_io scan_to_cad_cad
+           scan_to_cad_core)
 
 # CAD reference-surface workflow and the command-line executable (SPEC §6.9).
 # Open3D is reached only through scan_to_cad_adapters.
@@ -333,7 +338,9 @@ target_link_libraries(report_test_open3d_loader
 
 add_executable(report_tests
     tests/report/test_deviation_csv.cpp
-    tests/report/test_deviation_heatmap.cpp)
+    tests/report/test_deviation_heatmap.cpp
+    tests/report/test_inspection_report.cpp
+    tests/report/test_inspection_publish.cpp)
 target_link_libraries(report_tests PRIVATE
     scan_to_cad_report report_test_open3d_loader GTest::gtest_main)
 target_compile_definitions(report_tests PRIVATE
@@ -369,7 +376,8 @@ set_tests_properties(inspection_tests PROPERTIES
 # may depend on sim and ground truth; the deviation and report code it calls
 # receives none of it. Nothing in the inspection path links this library.
 add_library(scan_to_cad_deviation_validation STATIC
-    src/validation/deviation_validation.cpp)
+    src/validation/deviation_validation.cpp
+    src/validation/inspection_validation.cpp)
 target_link_libraries(scan_to_cad_deviation_validation
     PUBLIC scan_to_cad_report scan_to_cad_deviation scan_to_cad_sim
            scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
@@ -379,11 +387,20 @@ target_link_libraries(deviation_validation PRIVATE scan_to_cad_deviation_validat
 target_compile_definitions(deviation_validation PRIVATE
     SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
 
-add_executable(deviation_validation_tests tests/validation/test_deviation_validation.cpp)
+# Controlled inspection validation driver (supplied identity alignment).
+add_executable(inspection_validation apps/inspection_validation.cpp)
+target_link_libraries(inspection_validation PRIVATE scan_to_cad_deviation_validation)
+target_compile_definitions(inspection_validation PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
+
+add_executable(deviation_validation_tests
+    tests/validation/test_deviation_validation.cpp
+    tests/validation/test_inspection_validation.cpp)
 target_link_libraries(deviation_validation_tests PRIVATE
     scan_to_cad_deviation_validation GTest::gtest_main)
 target_compile_definitions(deviation_validation_tests PRIVATE
-    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_test(NAME deviation_validation_tests COMMAND deviation_validation_tests)
 set_tests_properties(deviation_validation_tests PROPERTIES

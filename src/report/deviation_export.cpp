@@ -4,6 +4,19 @@
 
 namespace scan_to_cad {
 
+bool inspection_ledgers_equal(const InspectionLedger& a, const InspectionLedger& b) {
+    return a.input_points == b.input_points &&
+           a.excluded_non_finite == b.excluded_non_finite &&
+           a.excluded_outside_roi == b.excluded_outside_roi &&
+           a.evaluated == b.evaluated && a.query_failed == b.query_failed &&
+           a.in_tolerance == b.in_tolerance &&
+           a.out_of_tolerance == b.out_of_tolerance &&
+           a.indeterminate == b.indeterminate &&
+           a.outside_roi_in_tolerance == b.outside_roi_in_tolerance &&
+           a.outside_roi_out_of_tolerance == b.outside_roi_out_of_tolerance &&
+           a.outside_roi_indeterminate == b.outside_roi_indeterminate;
+}
+
 Status validate_deviation_export_input(const DeviationExportInput& in,
                                        RecordLedger& ledger) {
     RecordLedger l;
@@ -33,6 +46,35 @@ Status validate_deviation_export_input(const DeviationExportInput& in,
             return Status::error("deviation export: aligned point of record " +
                                  std::to_string(i) +
                                  " differs from transform applied to the scan point");
+        }
+    }
+    if (in.inspection != nullptr) {
+        const InspectionExportContext& c = *in.inspection;
+        s = verify_tolerance_classification(in.unsigned_result, in.signed_result,
+                                            in.cad_mesh_mm, in.decision, c.band,
+                                            c.classification);
+        if (!s.is_ok()) {
+            return Status::error("deviation export: inspection classification: " +
+                                 s.message());
+        }
+        InspectionPopulation recomputed;
+        s = classify_inspection_population(in.unsigned_result, c.classification,
+                                           c.region, recomputed);
+        if (!s.is_ok()) {
+            return Status::error("deviation export: inspection population: " +
+                                 s.message());
+        }
+        if (recomputed.mesh_fingerprint != c.population.mesh_fingerprint) {
+            return Status::error("deviation export: population mesh fingerprint differs "
+                                 "from the recomputed population");
+        }
+        if (recomputed.dispositions != c.population.dispositions) {
+            return Status::error("deviation export: population dispositions differ from "
+                                 "the recomputed population (ROI or classification mismatch)");
+        }
+        if (!inspection_ledgers_equal(recomputed.ledger, c.population.ledger)) {
+            return Status::error("deviation export: population ledger differs from the "
+                                 "recomputed population");
         }
     }
     ledger = l;

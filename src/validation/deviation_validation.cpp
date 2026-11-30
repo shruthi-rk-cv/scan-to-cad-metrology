@@ -19,8 +19,6 @@ namespace scan_to_cad::validation {
 
 namespace {
 
-constexpr std::size_t kSampleCount = 20000;
-constexpr std::uint64_t kSamplingSeed = 20240601;
 constexpr double kC = 100.0;  // SPEC §15.1 default multiplier
 constexpr double kEps = std::numeric_limits<double>::epsilon();
 
@@ -87,6 +85,8 @@ ObservedState observed_state(const PointDeviation& u, const PointSignedDeviation
                                                            : kAmbiguousOther;
 }
 
+}  // namespace
+
 std::vector<DefectSpec> make_defects(DefectKind kind) {
     std::vector<DefectSpec> d;
     if (kind == DefectKind::None) {
@@ -111,8 +111,6 @@ std::vector<DefectSpec> make_defects(DefectKind kind) {
     d.push_back(s);
     return d;
 }
-
-}  // namespace
 
 std::vector<DeviationCaseSpec> deviation_validation_cases() {
     return {
