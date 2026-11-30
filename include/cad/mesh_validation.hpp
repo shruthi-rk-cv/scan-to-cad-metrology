@@ -20,10 +20,14 @@
 // count.
 //
 // Shell nesting and the numerical sign verification (SPEC §7 steps 2 and 4)
-// are not implemented; they are always NotEvaluated, so
-// `signed_distance_eligible` is never true.
+// are not evaluated by this function; they are always NotEvaluated, so
+// `signed_distance_eligible` here is never true. It is validation-stage
+// evidence only. The final signed-or-fallback decision is made by
+// select_deviation_mode() (deviation/signed_deviation.hpp), which uses
+// `topology_prerequisites_met` and runs the numerical sign verification.
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -48,6 +52,10 @@ struct ShellInfo {
 struct MeshValidationReport {
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
+    // mesh_fingerprint() (cad/triangle_mesh.hpp) of the mesh this report was
+    // generated for; 0 in a report that was not produced by validate_mesh.
+    // Provenance only: consumers of the evidence compare it with their mesh.
+    std::uint64_t mesh_fingerprint = 0;
 
     // Triangles with a repeated vertex index or an exactly zero cross
     // product (includes the repeated-index triangles counted below).
@@ -86,7 +94,8 @@ struct MeshValidationReport {
     // consistent, outward oriented, no zero-area triangle.
     bool topology_prerequisites_met = false;
     // topology_prerequisites_met and shell_nesting and sign_verification
-    // both Pass. Always false while those checks are NotEvaluated.
+    // both Pass. Always false here, because validation does not run those
+    // checks; not a final eligibility claim (see the file comment).
     bool signed_distance_eligible = false;
 
     std::vector<std::string> warnings;

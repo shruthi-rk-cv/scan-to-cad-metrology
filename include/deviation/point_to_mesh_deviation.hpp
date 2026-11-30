@@ -50,12 +50,14 @@
 // distance cannot be mistaken for a genuine zero deviation.
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
 #include <Eigen/Core>
 
 #include "adapters/mesh_distance_query.hpp"
+#include "cad/mesh_geometry.hpp"
 #include "cad/triangle_mesh.hpp"
 #include "core/point_cloud.hpp"
 #include "core/rigid_transform.hpp"
@@ -77,7 +79,7 @@ enum class DeviationValidity {
 enum class DeviationOutcome {
     Success,
     // Empty cloud or mesh, unbuilt index, index built from a different mesh
-    // (triangle count differs), or a non-finite transform.
+    // (different vertices or triangles), or a non-finite transform.
     InvalidInput,
     // The distance backend failed structurally (see MeshDistanceOutcome).
     BackendFailure,
@@ -90,6 +92,11 @@ struct SurfaceMeasurement {
     Eigen::Vector3d closest_cad_mm = Eigen::Vector3d::Zero();  // on `face`
     std::size_t face = 0;      // zero-based triangle index in the CAD mesh
     double distance_mm = 0.0;  // unsigned, finite, >= 0
+    // Feature of `face` on which `closest_cad_mm` lies, as classified by
+    // closest_point_on_triangle (cad/mesh_geometry.hpp). On a region boundary
+    // either neighbouring label may be reported; the closest point is the
+    // same.
+    TriangleRegion region = TriangleRegion::Interior;
 };
 
 struct PointDeviation {
@@ -113,7 +120,15 @@ struct DeviationCounts {
 struct UnsignedDeviationResult {
     std::vector<PointDeviation> points;  // one per input point, input order
     DeviationCounts counts;
+    // mesh_fingerprint() of the CAD mesh these records refer to (taken from
+    // the distance index after it was verified against that mesh). Consumers
+    // of the records compare it with their own mesh.
+    std::uint64_t mesh_fingerprint = 0;
 };
+
+// Largest absolute vertex coordinate of the mesh (mm): the coordinate scale
+// used by backend_consistency_tolerance_mm().
+[[nodiscard]] double mesh_coordinate_scale_mm(const TriangleMesh& mesh);
 
 // Scale-aware tolerance (mm) for the Float32-versus-double consistency check:
 //     k * eps_f32 * max(mesh_scale_mm, max|p_cad|_inf)

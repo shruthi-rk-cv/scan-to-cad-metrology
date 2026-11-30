@@ -47,6 +47,7 @@ The system SHALL estimate the rigid pose of a scan relative to a CAD reference m
 | Estimated transform | `T_scan_to_cad_est` is the registration result. Aligned scan points are `p_cad_aligned = T_scan_to_cad_est · p_scan`. |
 | Signed deviation | Positive when the surface lies outside the material along the outward CAD normal; negative when inside. Defined only in `SIGNED` mode (Section 7). |
 | Unsigned deviation | `|d|`, the Euclidean distance to the nearest CAD surface point. Used only in `UNSIGNED_FALLBACK` mode. |
+| Normal-projected deviation (recorded 2026-11-30) | `(p − c) · n`, where `c` is the double-precision closest point on the selected CAD triangle and `n` the unit reference normal of the feature containing `c` (Section 9.1). An approximation, reported separately; it is not a point-to-mesh distance and is not interchangeable with the signed or unsigned deviation. |
 | Statistics | Mean, RMS and maximum are defined over the absolute deviation unless the field name states otherwise. Percentiles are over the absolute deviation. |
 
 ---
@@ -193,6 +194,11 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
 
 In `UNSIGNED_FALLBACK` mode, signed deviations are not reported, and tolerance evaluation uses only the absolute limit `|d| ≤ t` (Section 9.2). If validity cannot be established for any reason (including failure to run the self-intersection or sign checks), the mode SHALL be `UNSIGNED_FALLBACK`, never `SIGNED`.
 
+**Clarifications (recorded 2026-11-30).**
+- *Shell nesting.* With exactly one closed shell, nesting between shells is inapplicable under the single-shell restriction of step 3; a mesh with more than one shell is not eligible, nested or not.
+- *Sign method.* The sign of a measurement is `sign((p − c) · n)`, where `c` is the double-precision closest point on the selected triangle and `n` the angle-weighted pseudonormal of the feature containing `c`: the face normal in a triangle interior, the normalised sum of the two adjacent face normals on an edge, and the normalised sum over incident triangles of the corner angle times the face normal at a vertex. The corner angle is computed as `atan2(|e₁ × e₂|, e₁ · e₂)`. This sign is correct for the true global closest point of a closed, consistently outward-oriented manifold surface. Because the selected triangle is a Float32 candidate (Section 6.10), the method does not guarantee a correct sign for every point.
+- *Numerical sign verification (step 4).* Let `K = min(8, T)` for `T` triangles. The reference triangles are those with indices `⌊k·T/K⌋`, `k = 0 … K−1`. For each, `c` is the centroid, `n` the outward unit normal and `r` the minimum double-precision distance from `c` to every other triangle; `r` SHALL be finite and positive. The probes `c + (r/2)·n` (expected outside) and `c − (r/2)·n` (expected inside) SHALL receive a determined sign of the expected side from the same measurement and sign classification used for scan points. Any failure, including an ambiguous probe, makes the mode `UNSIGNED_FALLBACK` with the failed check recorded. `K` and the factor `1/2` are construction conventions, not numerical tolerances. The probes are a numerical sanity check, not an exhaustive verification of the sign convention and not a proof of global accuracy.
+
 ---
 
 ## 8. Registration
@@ -266,6 +272,11 @@ The implementation does **not** guarantee that ICP converges to the globally cor
 
 ### 9.1 Deviation
 For each aligned evaluated point, compute the distance to the CAD surface using the mesh-distance queries of `adapters/`. In `SIGNED` mode, the sign follows Section 2. In `UNSIGNED_FALLBACK` mode, only `|d|` is computed. The index of the closest CAD face is recorded.
+
+**Clarifications (recorded 2026-11-30).**
+- *Magnitude.* In `SIGNED` mode the magnitude of a signed deviation is the double-precision unsigned distance of the selected triangle; only the sign is added.
+- *Per-point sign states.* Every valid unsigned measurement is `NotAttempted` in `UNSIGNED_FALLBACK` mode, and `Determined` or `Ambiguous` in `SIGNED` mode; a record without a valid unsigned measurement has no sign state to determine. A distance of exactly zero is `OnSurface` with a signed value of zero. A nonzero distance not exceeding the scale-aware Float32 allowance of Section 6.10, an undefined reference normal, or a non-finite or exactly zero `(p − c) · n` is `Ambiguous`: the unsigned measurement is kept, no signed value is reported, and the value is never reported as zero. The allowance is used here as a conservative engineering policy. A point beyond it is not thereby guaranteed to have a correctly selected nearest feature or a correct sign. How tolerance evaluation treats ambiguous points is not specified by this clarification.
+- *Normal-projected deviation.* Where the reference normals are available (closed, consistently outward-oriented mesh), the normal-projected deviation `(p − c) · n` of Section 2 MAY be reported separately, with the source of `n` (face, edge or vertex). It equals the signed distance for a closest point in a triangle interior and has a smaller magnitude at edges and vertices. When the normal is undefined or orientation is not established, no value is reported; it is never reported as zero. It is not a tolerance quantity of Section 9.2.
 
 ### 9.2 Tolerance limits
 Manufacturing tolerance is a general two-sided band `[-t_minus, +t_plus]` in mm, with `t_minus ≥ 0` and `t_plus ≥ 0`. The band is symmetric only when `t_minus = t_plus`. The configuration accepts any non-negative pair, and may define per-region overrides.

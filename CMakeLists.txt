@@ -41,17 +41,21 @@ add_library(scan_to_cad_cad STATIC
     src/cad/mesh_welding.cpp
     src/cad/mesh_geometry.cpp
     src/cad/mesh_validation.cpp
-    src/cad/surface_sampling.cpp)
+    src/cad/surface_sampling.cpp
+    src/cad/mesh_pseudonormals.cpp)
 target_link_libraries(scan_to_cad_cad PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
 # Unsigned point-to-CAD-mesh deviation (SPEC §6.6, §9.1). Open3D is reached
 # only through scan_to_cad_adapters; no sim dependency (SPEC §3.2, §10.4).
-add_library(scan_to_cad_deviation STATIC src/deviation/point_to_mesh_deviation.cpp)
+add_library(scan_to_cad_deviation STATIC
+    src/deviation/point_to_mesh_deviation.cpp
+    src/deviation/signed_deviation.cpp)
 target_link_libraries(scan_to_cad_deviation PUBLIC scan_to_cad_cad scan_to_cad_core scan_to_cad_adapters)
 
 add_executable(deviation_tests
     tests/deviation/test_mesh_distance_query.cpp
-    tests/deviation/test_point_to_mesh_deviation.cpp)
+    tests/deviation/test_point_to_mesh_deviation.cpp
+    tests/deviation/test_signed_deviation.cpp)
 target_link_libraries(deviation_tests PRIVATE scan_to_cad_deviation GTest::gtest_main)
 
 add_test(NAME deviation_tests COMMAND deviation_tests)
@@ -95,7 +99,8 @@ add_executable(cad_tests
     tests/cad/test_mesh_geometry.cpp
     tests/cad/test_mesh_validation.cpp
     tests/cad/test_surface_sampling.cpp
-    tests/cad/test_closest_point_on_triangle.cpp)
+    tests/cad/test_closest_point_on_triangle.cpp
+    tests/cad/test_mesh_pseudonormals.cpp)
 target_link_libraries(cad_tests PRIVATE scan_to_cad_cad GTest::gtest_main)
 
 add_test(NAME cad_tests COMMAND cad_tests)

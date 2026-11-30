@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,6 +92,41 @@ private:
     std::vector<Eigen::Vector3d> vertices_mm_;
     std::vector<Triangle> triangles_;
 };
+
+// Identity of a mesh: a 64-bit FNV-1a fingerprint of the vertex count,
+// triangle count, vertex coordinate bit patterns and triangle indices, in
+// order. Derived data (distance index, pseudonormal cache, deviation results)
+// records it so that use with different geometry is detected, including a
+// mesh with the same triangle count. Cost is linear in the mesh size. A
+// collision between different meshes is possible in principle but not
+// expected for non-adversarial data.
+[[nodiscard]] inline std::uint64_t mesh_fingerprint(const TriangleMesh& mesh) {
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](const void* data, std::size_t n) {
+        const unsigned char* b = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < n; ++i) {
+            h ^= b[i];
+            h *= 1099511628211ull;
+        }
+    };
+    const std::uint64_t nv = mesh.vertex_count();
+    const std::uint64_t nt = mesh.triangle_count();
+    mix(&nv, sizeof nv);
+    mix(&nt, sizeof nt);
+    for (const Eigen::Vector3d& v : mesh.vertices_mm()) {
+        for (int k = 0; k < 3; ++k) {
+            const double x = v[k];
+            mix(&x, sizeof x);
+        }
+    }
+    for (const TriangleMesh::Triangle& t : mesh.triangles()) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            const int x = t[k];
+            mix(&x, sizeof x);
+        }
+    }
+    return h;
+}
 
 }  // namespace scan_to_cad
 

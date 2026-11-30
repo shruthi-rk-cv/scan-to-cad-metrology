@@ -61,6 +61,7 @@ Status validate_mesh(const TriangleMesh& mesh, MeshValidationReport& report) {
     MeshValidationReport r;
     r.vertex_count = mesh.vertex_count();
     r.triangle_count = mesh.triangle_count();
+    r.mesh_fingerprint = scan_to_cad::mesh_fingerprint(mesh);
     const std::size_t nt = mesh.triangle_count();
 
     // Structural degeneracies.

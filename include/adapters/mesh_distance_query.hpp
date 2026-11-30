@@ -32,6 +32,7 @@
 // whole-call failure; results keep the query order and count.
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -92,11 +93,13 @@ public:
 
     // True when the index is built and `mesh_mm` has exactly the vertices
     // and triangles (bit patterns and order) of the mesh it was built from.
-    // Compared through a 64-bit FNV-1a fingerprint of the mesh data, taken at
-    // build time; cost is linear in the mesh size, once per call. A
-    // fingerprint collision between different meshes is possible in
-    // principle but not expected for non-adversarial data.
+    // Compared through mesh_fingerprint() (cad/triangle_mesh.hpp), taken at
+    // build time; cost is linear in the mesh size, once per call.
     [[nodiscard]] bool matches(const TriangleMesh& mesh_mm) const;
+
+    // The mesh_fingerprint() of the mesh the index was built from; 0 when not
+    // built.
+    [[nodiscard]] std::uint64_t fingerprint() const;
 
     // Closest-triangle candidates for `queries_mm`, one entry per query, in
     // order. An entry is std::nullopt when the query is not finite, is not

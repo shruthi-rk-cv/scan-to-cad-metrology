@@ -10,18 +10,13 @@
 
 namespace scan_to_cad {
 
-namespace {
-
-// Largest absolute vertex coordinate of the mesh (mm).
-double mesh_scale_mm(const TriangleMesh& mesh) {
+double mesh_coordinate_scale_mm(const TriangleMesh& mesh) {
     double s = 0.0;
     for (const Eigen::Vector3d& v : mesh.vertices_mm()) {
         s = std::max(s, v.cwiseAbs().maxCoeff());
     }
     return s;
 }
-
-}  // namespace
 
 double backend_consistency_tolerance_mm(double mesh_scale_mm,
                                         const Eigen::Vector3d& p_cad_mm) {
@@ -64,6 +59,7 @@ Status refine_candidate(const TriangleMesh& cad_mesh_mm,
     out.closest_cad_mm = closest;
     out.face = candidate.face;
     out.distance_mm = distance;
+    out.region = region;
     return Status::ok();
 }
 
@@ -128,7 +124,7 @@ Status compute_unsigned_deviation(const PointCloud& scan_mm,
             "unsigned deviation: backend returned an unexpected result count");
     }
 
-    const double scale = mesh_scale_mm(cad_mesh_mm);
+    const double scale = mesh_coordinate_scale_mm(cad_mesh_mm);
     for (std::size_t k = 0; k < queries.size(); ++k) {
         PointDeviation& rec = result.points[query_owner[k]];
         if (!candidates[k].has_value()) {
@@ -165,6 +161,7 @@ Status compute_unsigned_deviation(const PointCloud& scan_mm,
         return Status::error("unsigned deviation: point accounting violated");
     }
     result.counts = c;
+    result.mesh_fingerprint = index.fingerprint();
     out = std::move(result);
     outcome = DeviationOutcome::Success;
     return Status::ok();
