@@ -72,6 +72,14 @@ add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp src/io/ply_writer.cpp
     src/io/atomic_file.cpp)
 target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters scan_to_cad_cad)
 
+# Manufacturing-tolerance band and per-point classification (SPEC §6.7, §9.2,
+# §12). Depends on deviation, cad and core only; no sim dependency (SPEC §3.2).
+add_library(scan_to_cad_inspection STATIC
+    src/inspection/tolerance_band.cpp
+    src/inspection/tolerance_classification.cpp)
+target_link_libraries(scan_to_cad_inspection
+    PUBLIC scan_to_cad_deviation scan_to_cad_cad scan_to_cad_core)
+
 # Per-point deviation CSV and colored PLY heatmap (SPEC §6.8, §18.2, §18.3).
 # Depends on deviation, io, cad and core only; no sim dependency (SPEC §3.2,
 # §10.4). Open3D is not used by this library.
@@ -331,6 +339,20 @@ add_test(NAME report_tests COMMAND report_tests)
 # OMP_NUM_THREADS=1 gives single-thread Open3D execution for this test run
 # only (SPEC §14, §24 D10); production thread settings are not changed.
 set_tests_properties(report_tests PROPERTIES
+    LABELS unit
+    ENVIRONMENT "OMP_NUM_THREADS=1")
+
+# Tolerance tests (SPEC §9.2, §12, §15.2). The fixtures are the header-only
+# report fixtures; no report library or Open3D test helper is linked.
+add_executable(inspection_tests tests/inspection/test_tolerance.cpp)
+target_link_libraries(inspection_tests PRIVATE scan_to_cad_inspection GTest::gtest_main)
+target_compile_definitions(inspection_tests PRIVATE
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_test(NAME inspection_tests COMMAND inspection_tests)
+# OMP_NUM_THREADS=1 gives single-thread Open3D execution for this test run
+# only (SPEC §14, §24 D10); production thread settings are not changed.
+set_tests_properties(inspection_tests PROPERTIES
     LABELS unit
     ENVIRONMENT "OMP_NUM_THREADS=1")
 
