@@ -6,6 +6,8 @@
 
 #include <climits>
 #include <cmath>
+#include <algorithm>
+#include <cfloat>
 #include <exception>
 #include <memory>
 #include <string>
@@ -165,6 +167,72 @@ Status NearestNeighborIndex::nearest(const Eigen::Vector3d& query_mm,
         return Status::error("nearest-neighbour query: unknown backend exception");
     }
 
+    set_outcome(outcome, NearestNeighborOutcome::Success);
+    return Status::ok();
+}
+
+Status NearestNeighborIndex::radius_neighbors(
+    const Eigen::Vector3d& query_mm, double radius_mm,
+    std::vector<std::size_t>& indices, NearestNeighborOutcome& outcome) const {
+    if (!impl_) {
+        set_outcome(outcome, NearestNeighborOutcome::InvalidInput);
+        return Status::error("radius query: index is not built");
+    }
+    if (!query_mm.allFinite()) {
+        set_outcome(outcome, NearestNeighborOutcome::NonFinite);
+        return Status::error("radius query: non-finite query coordinate");
+    }
+    if (!std::isfinite(radius_mm) || radius_mm <= 0.0) {
+        set_outcome(outcome, NearestNeighborOutcome::InvalidInput);
+        return Status::error("radius query: radius must be finite and positive");
+    }
+    const double radius2 = radius_mm * radius_mm;
+    const double query_radius = radius_mm * (1.0 + kRadiusCandidateMargin);
+    const double query_radius2 = query_radius * query_radius;
+    if (!(radius2 >= DBL_MIN) || !std::isfinite(radius2) ||
+        !std::isfinite(query_radius2)) {
+        set_outcome(outcome, NearestNeighborOutcome::InvalidInput);
+        return Status::error(
+            "radius query: radius is outside the supported numerical range");
+    }
+
+    std::vector<std::size_t> result;
+    try {
+        std::vector<int> found;
+        std::vector<double> distance2;
+        (void)impl_->SearchRadius(query_mm, query_radius, found, distance2);
+        if (found.size() != distance2.size()) {
+            set_outcome(outcome, NearestNeighborOutcome::BackendFailure);
+            return Status::error("radius query: backend returned inconsistent result sizes");
+        }
+        const Eigen::MatrixXd& data = impl_->data();
+        result.reserve(found.size());
+        for (const int idx : found) {
+            if (idx < 0 || static_cast<std::size_t>(idx) >= size()) {
+                set_outcome(outcome, NearestNeighborOutcome::BackendFailure);
+                return Status::error("radius query: backend returned an out-of-range index");
+            }
+            const double dx = data(0, idx) - query_mm.x();
+            const double dy = data(1, idx) - query_mm.y();
+            const double dz = data(2, idx) - query_mm.z();
+            const double d2 = dx * dx + dy * dy + dz * dz;
+            if (std::isfinite(d2) && d2 <= radius2) {
+                result.push_back(static_cast<std::size_t>(idx));
+            }
+        }
+    } catch (const std::exception& e) {
+        set_outcome(outcome, NearestNeighborOutcome::BackendFailure);
+        return Status::error(std::string("radius query: backend exception: ") + e.what());
+    } catch (...) {
+        set_outcome(outcome, NearestNeighborOutcome::BackendFailure);
+        return Status::error("radius query: unknown backend exception");
+    }
+    std::sort(result.begin(), result.end());
+    if (std::adjacent_find(result.begin(), result.end()) != result.end()) {
+        set_outcome(outcome, NearestNeighborOutcome::BackendFailure);
+        return Status::error("radius query: backend returned a duplicate index");
+    }
+    indices = std::move(result);
     set_outcome(outcome, NearestNeighborOutcome::Success);
     return Status::ok();
 }

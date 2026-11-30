@@ -22,6 +22,25 @@
 // squared distance is the reproducible quantity. No canonical tie-break is
 // applied.
 //
+// Radius query
+// ------------
+// radius_neighbors() returns every indexed point whose squared distance to the
+// query, computed in double as dx*dx + dy*dy + dz*dz, does not exceed
+// radius_mm * radius_mm (inclusive boundary), as zero-based indices in
+// ascending order. The query point itself is returned when it is indexed
+// (duplicate coordinates are all returned). The backend is queried with a
+// slightly larger radius (relative margin kRadiusCandidateMargin, covering
+// the rounding difference between the backend's and this module's squared
+// distance) and the candidates are filtered exactly in double; the filter
+// alone decides membership. Completeness relies on the backend returning every
+// point whose own squared distance is below the enlarged squared radius; this
+// is established by the boundary tests against a brute-force reference, not
+// proven for every input. Supported radii: finite, radius_mm^2 a normal
+// positive double (>= DBL_MIN), and the enlarged squared radius finite; any
+// other radius is InvalidInput. A point whose squared distance overflows is
+// never within a supported radius. The backend ordering and tie behaviour do
+// not influence the result.
+//
 // Failure
 // -------
 // Every failure returns an error Status and sets the typed outcome; callers
@@ -30,6 +49,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 #include <Eigen/Core>
 
@@ -82,6 +102,14 @@ public:
     [[nodiscard]] Status nearest(const Eigen::Vector3d& query_mm,
                                  NearestNeighbor& out,
                                  NearestNeighborOutcome& outcome) const;
+
+    // Relative enlargement of the backend query radius (see above).
+    static constexpr double kRadiusCandidateMargin = 16.0 * 2.220446049250313e-16;
+
+    [[nodiscard]] Status radius_neighbors(const Eigen::Vector3d& query_mm,
+                                          double radius_mm,
+                                          std::vector<std::size_t>& indices,
+                                          NearestNeighborOutcome& outcome) const;
 
 private:
     struct Impl;

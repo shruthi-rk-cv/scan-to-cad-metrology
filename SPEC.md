@@ -167,7 +167,7 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
 
 ### 6.9 `cli`
 - **Responsibility:** command-line entry point with subcommands `inspect` (real or synthetic scan input), `simulate` (generate a synthetic scan and simulator-owned records), and `validate` (run validation sweeps).
-- **Exit codes:** distinct non-zero codes are defined in the CLI header for FAIL, INSUFFICIENT COVERAGE, registration failure, input or configuration error, and internal error. PASS exits with 0.
+- **Exit codes:** distinct non-zero codes are defined in the CLI header for FAIL, INSUFFICIENT COVERAGE, INCONCLUSIVE, registration failure, input or configuration error, and internal error. PASS exits with 0.
 
 ### 6.10 `adapters`
 - **Responsibility:** the only location that includes Open3D headers. It exposes a deliberately small set of functions and no general abstraction layer:
@@ -177,6 +177,8 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
   - the Open3D reference ICP runs used in the comparison harness.
 - Float32 candidate selection (recorded 2026-11-28): The RaycastingScene closest-triangle query operates in Float32. Its selected triangle is a candidate, and the reported closest point and unsigned distance SHALL be computed in double precision on the corresponding original CAD triangle (Section 13). The backend closest point SHALL be checked against the double-precision refinement using a documented, scale-aware numerical consistency allowance independent of manufacturing tolerances (Section 12). The allowance uses 16 × Float32 machine epsilon × the maximum of the mesh coordinate scale and the query-point infinity norm. This allowance is a consistency safeguard, not a bound on global nearest-surface accuracy. Float32 candidate selection may select a different triangle, particularly near ties.
 - Project types cross the adapter boundary as Eigen types and plain arrays.
+
+**Clarification (recorded 2026-11-30): radius query.** The KD-tree wrapper offers a radius query that returns the zero-based indices, in ascending order, of every indexed point whose squared distance to the query, computed in double as `dx² + dy² + dz²`, does not exceed `r²` (inclusive boundary). The Open3D 0.19 radius search was observed to exclude points exactly on the boundary, so the backend is queried with a radius enlarged by a relative margin of 16 × double machine epsilon and the candidates are filtered exactly in double; the filter alone decides membership. The margin is a numerical allowance independent of every manufacturing tolerance (Section 12). A radius is supported when it is finite, `r²` is a normal positive double and the enlarged `r²` is finite; any other radius, a non-finite query or an unbuilt index is an error. Completeness relies on the backend returning every point below the enlarged radius; it is verified against a brute-force reference on the tested inputs and is not proven for every input. The backend enumeration order does not influence the result.
 
 ---
 
@@ -305,6 +307,14 @@ Manufacturing tolerance is a general two-sided band `[-t_minus, +t_plus]` in mm,
 - Components below the configured minimum point count or minimum area are discarded.
 - Each retained component is a **defect candidate** with centroid, bounding box, point count, peak and mean deviation. In `SIGNED` mode it also carries a sign: positive for over-material (bump), negative for under-material (dent).
 
+**Clarifications (recorded 2026-11-30).**
+- *Grouping space and adjacency.* The candidates are the evaluated points classified `OutOfTolerance` (Section 9.2). Grouping uses the closest CAD correspondence of each measurement, the nominal-surface footprint of the exceedance, not the aligned scan position. Two candidates are adjacent when the squared distance between their correspondences does not exceed the configured neighbour radius squared (inclusive, Section 6.10). Components are the connected components of this relation (single linkage). The neighbour radius in mm has no default and is independent of the manufacturing tolerance and of the coverage support radius (Section 12).
+- *Identifiers and membership.* Regions are listed by increasing smallest original scan index and identified by their zero-based rank; members are listed by ascending original scan index. Membership does not depend on the backend neighbour enumeration order. No invariance under arbitrary reordering of the scan is claimed.
+- *Minimum support and "discarded".* A component is accepted as a defect candidate when its point count is at least the configured minimum (an integer ≥ 1, no default). "Discarded" means not accepted as a defect candidate: the members keep their `OutOfTolerance` classification, remain in the accounting as isolated (one point) or undersupported (several points) exceedances and are never labelled sensor noise, because small point support does not prove that a physical defect is absent. Minimum-area filtering is deferred: neither the point count, the bounding box nor the point density is a measured defect area, and no area estimate is defined by this specification.
+- *Descriptors.* Each accepted region carries its member indices, point count, the centroid and axis-aligned bounding box of its CAD correspondences, the peak and mean unsigned deviation (peak ties resolved to the smallest scan index), the peak point index, the signed extrema of the members with a determined sign, and the counts of determined, ambiguous and not-attempted signs. The direction (`Positive`, `Negative`, `Mixed`, `Undetermined`) is derived from the determined members only and does not imply that ambiguous members share it. In `UNSIGNED_FALLBACK` mode the direction is `Undetermined`.
+- *Accounting.* `out_of_tolerance = points in accepted regions + isolated + undersupported`, counted inside the ROI.
+- *Limitations.* Euclidean proximity can merge nearby but distinct surfaces, single linkage can chain sparse points, a defect sampled by fewer points than the minimum is not accepted, and a projected outlier can start or join a region (no deviation-based exclusion is permitted, Section 11.1).
+
 ### 9.4 Coverage
 Coverage is an **area-weighted** fraction of the CAD reference surface:
 
@@ -314,16 +324,33 @@ Coverage is an **area-weighted** fraction of the CAD reference surface:
 - "Evaluated points" are the points of the ledger (Section 11.2) with `evaluated` status. Coverage therefore depends only on non-finite removal and the declared ROI, and is **independent of any outlier diagnostic** (Section 11.5).
 - Coverage is computed only after registration success (Section 8.5).
 
+**Clarifications (recorded 2026-11-30).**
+- *ROI model.* The ROI is optional. When absent, the entire CAD surface is the required inspection surface. When present it is a closed axis-aligned box in the CAD frame with finite bounds and `min ≤ max` on every axis, inclusive. Membership describes the nominal CAD surface and is evaluated at the closest CAD correspondence of a valid measurement, not at the aligned scan position, because a defect displaces the aligned position and could otherwise be excluded by its own displacement. Non-finite scan points are excluded first (Section 11.2). A point whose measurement query failed has no verified correspondence; its membership cannot be established, so it is conservatively retained as an unresolved evaluated point. A failed query whose true correspondence lies outside the ROI therefore still counts and can block PASS. Per-region tolerance overrides are not supported.
+- *Reference samples and denominator.* The reference samples are drawn with the deterministic area-weighted sampler of Section 6.3 with a configured sample count and seed. They have equal weight, so the area-weighted fraction of this section equals the fraction of samples. The required surface consists of the samples inside the ROI.
+- *Support.* The "evaluated points" that support a sample are the evaluated points with a valid measurement, taken at their closest CAD correspondence, independently of tolerance classification and sign availability: a defective surface that was measured is observed. Points without a valid measurement support nothing. No deviation-based exclusion and no outlier-distance gate is applied. A sample is supported when at least `N` support points lie within `r` of it (inclusive, Section 6.10), and coverage is the supported fraction of the required samples. `N` (an integer ≥ 1), `r` (mm, finite, positive) and the minimum coverage fraction (in (0, 1]) are configuration without defaults and are independent of the manufacturing tolerance and of the defect-clustering radius. A coverage equal to the minimum is sufficient.
+- *Undefined and degenerate coverage.* No reference sample inside the ROI makes the coverage undefined (reported as absent, never as complete coverage). An empty evaluated population or the absence of valid measurements gives a coverage of zero. Each is insufficient coverage. The samples inside the ROI that are not supported are reported as unobserved; a missing observation is not a defect and creates no defect region.
+- *Limitations.* The result is a sampling-based correspondence-support estimate, not verified scanner visibility and not a guarantee of complete physical surface coverage. It depends on the sample count and seed (its sampling error is not modelled) and is coarse for a small ROI. A projected outlier can support a sample it did not observe, a wall thinner than `r` lets one side support the other, and repeated or densely concentrated measurements can inflate counts while leaving neighbouring surface unsupported.
+
 ### 9.5 Verdicts
 Verdict precedence:
 1. **INSUFFICIENT COVERAGE:** coverage below the configured minimum. Deviation statistics are still reported and flagged as not representative.
 2. **FAIL:** coverage sufficient, and at least one defect candidate is out of tolerance, or deviation statistics exceed configured limits.
-3. **PASS:** coverage sufficient and no out-of-tolerance evaluated points.
+3. **INCONCLUSIVE:** coverage sufficient, no accepted defect candidate, and at least one unresolved required measurement: an out-of-tolerance point not accepted into a defect candidate, a point whose measurement query failed, or an `Indeterminate` classification.
+4. **PASS:** coverage sufficient, at least one valid measurement inside the ROI, and no out-of-tolerance, query-failed or `Indeterminate` evaluated point.
 
 A registration failure (Section 8.5) is handled before verdict assignment. If registration has not succeeded, no verdict is issued, and `verdict` is `null` in `result.json`. No PASS or FAIL verdict may be derived from a failed registration.
 
+**Clarifications (recorded 2026-11-30).**
+- *Fourth verdict.* `INCONCLUSIVE` closes a gap: an out-of-tolerance point outside every accepted defect candidate is neither a PASS (out-of-tolerance evaluated points exist) nor a FAIL (no defect candidate), and unresolved measurements must not yield a PASS (Section 9.2). It is exit-code distinct (Section 6.9) and is a possible value of `verdict` in `result.json` (Section 18.1).
+- *Precedence.* A registration failure gives no verdict (`null`); a structural or configuration error is an error and gives no verdict; then INSUFFICIENT COVERAGE, FAIL, INCONCLUSIVE and PASS in the order above. Every applicable diagnostic reason is retained whatever the verdict: a confirmed defect found while coverage is insufficient remains reported, although the verdict is INSUFFICIENT COVERAGE. A confirmed defect does not establish FAIL when coverage is insufficient; this precedence is deliberate and unchanged.
+- *Minimum support.* Raising the minimum region support can change FAIL to INCONCLUSIVE but never an unresolved exceedance to PASS. Lowering it to 1 makes a single out-of-tolerance point a defect candidate.
+- *Unresolved points.* Any out-of-tolerance, query-failed or `Indeterminate` evaluated point blocks PASS; no tolerated count is defined. Points outside the ROI are not required measurements and do not affect the verdict beyond the ledger.
+- *Unsigned fallback.* PASS and FAIL remain possible in `UNSIGNED_FALLBACK` mode; the symmetric-band restriction of Section 9.2 excludes `Indeterminate` classifications there, and the verdict carries the deviation mode.
+- *Deferred.* The optional deviation-statistics limits of item 2 are deferred: no concrete configured limits are defined, and none is implemented. No measurement-uncertainty model or guard band is applied.
+- *Registration.* The verdict stage receives only whether registration reached `SUCCESS` (Section 8.5); it defines no mapping from component outcomes to statuses.
+
 ### 9.6 Verdict fixtures
-Deterministic, documented fixtures SHALL exist for each of the three verdicts.
+Deterministic, documented fixtures SHALL exist for each of the four verdicts.
 
 ---
 
@@ -542,7 +569,7 @@ No result file SHALL contain NaN or Inf values. The writers check this.
 ## 18. Output Formats
 
 ### 18.1 `result.json`
-Top-level fields: `schema_version`, `units`, `input` (file names and hashes), `cad_validation` (including the eligibility checks of Section 7), `deviation_mode` with reason, `registration` (status, `T_scan_to_cad_est` as a 4×4 array, metrics, degeneracy flags, ICP termination reason), `point_ledger` (Section 11.2), `deviation` (statistics in mm), `coverage`, `tolerance`, `defects` (array), `outlier_diagnostics` (Section 11.5), `verdict` (`PASS`, `FAIL`, `INSUFFICIENT COVERAGE`, or `null`), `warnings`.
+Top-level fields: `schema_version`, `units`, `input` (file names and hashes), `cad_validation` (including the eligibility checks of Section 7), `deviation_mode` with reason, `registration` (status, `T_scan_to_cad_est` as a 4×4 array, metrics, degeneracy flags, ICP termination reason), `point_ledger` (Section 11.2), `deviation` (statistics in mm), `coverage`, `tolerance`, `defects` (array), `outlier_diagnostics` (Section 11.5), `verdict` (`PASS`, `FAIL`, `INSUFFICIENT COVERAGE`, `INCONCLUSIVE`, or `null`), `warnings`.
 
 ### 18.2 `deviations.csv`
 As specified in Section 11.3. The deviation mode is in every row's `deviation_mode` column, in `result.json` and in the HTML report; the CSV has no comment or metadata lines. The header and column order are part of the schema version.
@@ -612,7 +639,7 @@ Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are already
 
 1. The project configures and builds with the existing Open3D prebuilt configuration, without changes to `CMakeLists.txt` made for this specification.
 2. All numerical unit tests in Section 15.1 pass, with their fixture-specific tolerances documented.
-3. Verdict fixtures produce PASS, FAIL and INSUFFICIENT COVERAGE respectively.
+3. Verdict fixtures produce PASS, FAIL, INSUFFICIENT COVERAGE and INCONCLUSIVE respectively.
 4. Registration-failure fixtures produce each status in Section 8.5 and no verdict.
 5. Kabsch fixtures cover the degenerate cases of Section 8.3, and non-collinear coplanar correspondences are accepted.
 6. A fixed-seed synthetic run produces repeatable results within Section 15.1 tolerances across two consecutive runs. Byte-identical output is checked only in single-thread mode.
@@ -643,7 +670,7 @@ Each row maps a requirement to the section that states it, the module that imple
 | CAD-1 | Signed deviation requires closed, manifold, consistently outward, non-self-intersecting, single-shell geometry plus sign verification; otherwise labelled fallback | 7 | `cad`, `deviation` | eligibility unit tests and fallback test |
 | INS-1 | No deviation-based filtering in the verdict path | 9.2, 11.1 | `inspection` | ledger and verdict fixture showing outliers cannot hide violations |
 | INS-2 | Coverage is area-weighted and independent of diagnostics | 9.4 | `inspection` | coverage fixture with and without outlier diagnostics |
-| INS-3 | Verdict precedence: INSUFFICIENT COVERAGE, then FAIL, then PASS | 9.5 | `inspection` | verdict fixtures (Section 22.3) |
+| INS-3 | Verdict precedence: INSUFFICIENT COVERAGE, then FAIL, then INCONCLUSIVE, then PASS | 9.5 | `inspection` | verdict fixtures (Section 22.3) |
 | INS-4 | Outlier diagnostics are non-authoritative | 11.5 | `inspection` | test that diagnostics do not change ledger, statistics or verdict |
 | SIM-1 | Fixed generation order and transform sampling distribution | 10.1, 10.2 | `sim` | determinism test and distribution check |
 | SIM-2 | Ground truth is simulator-owned and never read by inspection | 10.3, 10.4 | `sim`, `inspection`, `report` | code-structure check and build-exclusion test (Section 22.9) |

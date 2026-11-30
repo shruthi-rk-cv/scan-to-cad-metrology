@@ -383,4 +383,148 @@ TEST(NearestNeighborIndexTest, MoveConstructionAndAssignment) {
     EXPECT_TRUE(is_sentinel(nn2));
 }
 
+// ---- Radius queries (SPEC §6.10) ------------------------------------------
+//
+// The contract is inclusive membership by the double formula
+// dx*dx + dy*dy + dz*dz <= r*r. Exact fixtures use dyadic coordinates; the
+// randomized comparison uses the identical formula as the brute-force
+// reference and so requires exact set equality (no tolerance). The radii of
+// that comparison are sqrt(d2) of an actual pair, so r*r lands within one
+// rounding of d2 and exercises the candidate margin at the boundary.
+
+using Indices = std::vector<std::size_t>;
+
+Indices radius(const NearestNeighborIndex& index, const Vector3d& q, double r) {
+    Indices out;
+    NearestNeighborOutcome outcome = NearestNeighborOutcome::BackendFailure;
+    EXPECT_TRUE(index.radius_neighbors(q, r, out, outcome).is_ok());
+    EXPECT_EQ(outcome, NearestNeighborOutcome::Success);
+    return out;
+}
+
+Indices brute_radius(const Points& pts, const Vector3d& q, double r) {
+    Indices out;
+    const double r2 = r * r;
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        const double dx = pts[i].x() - q.x();
+        const double dy = pts[i].y() - q.y();
+        const double dz = pts[i].z() - q.z();
+        const double d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= r2) out.push_back(i);
+    }
+    return out;
+}
+
+TEST(NearestNeighborRadiusTest, InclusiveBoundaryAndNextafterNeighbours) {
+    const double r = 1.0;
+    const Points pts = {Vector3d(0, 0, 0), Vector3d(1, 0, 0),
+                        std::nextafter(1.0, 2.0) * Vector3d(0, 1, 0),
+                        std::nextafter(1.0, 0.0) * Vector3d(0, 0, 1),
+                        Vector3d(3, 4, 0)};
+    NearestNeighborIndex index;
+    build_index(pts, index);
+    // Exactly on the radius: in. nextafter above: out. nextafter below: in.
+    EXPECT_EQ(radius(index, Vector3d::Zero(), r), (Indices{0, 1, 3}));
+    // 3-4-5 triple: d2 == r*r exactly for r = 5.
+    EXPECT_EQ(radius(index, Vector3d::Zero(), 5.0), (Indices{0, 1, 2, 3, 4}));
+    EXPECT_EQ(radius(index, Vector3d::Zero(), std::nextafter(5.0, 0.0)),
+              (Indices{0, 1, 2, 3}));
+}
+
+TEST(NearestNeighborRadiusTest, DuplicatesAreAllReturnedInAscendingOrder) {
+    const Points pts = {Vector3d(2, 2, 2), Vector3d(9, 9, 9), Vector3d(2, 2, 2),
+                        Vector3d(2, 2, 2)};
+    NearestNeighborIndex index;
+    build_index(pts, index);
+    EXPECT_EQ(radius(index, Vector3d(2, 2, 2), 0.5), (Indices{0, 2, 3}));
+    EXPECT_EQ(radius(index, Vector3d(2, 2, 2), 100.0), (Indices{0, 1, 2, 3}));
+    EXPECT_TRUE(radius(index, Vector3d(50, 50, 50), 1.0).empty());
+}
+
+TEST(NearestNeighborRadiusTest, MatchesBruteForceAtPairDistanceRadii) {
+    SeededRng rng(kSeed);
+    Points pts;
+    for (int i = 0; i < 300; ++i) {
+        pts.emplace_back(20.0 * rng.uniform_01(), 20.0 * rng.uniform_01(),
+                         20.0 * rng.uniform_01());
+    }
+    // Duplicates and an exactly representable sub-lattice add boundary ties.
+    pts.push_back(pts[0]);
+    for (int x = 0; x < 4; ++x)
+        for (int y = 0; y < 4; ++y) pts.emplace_back(x * 0.5, y * 0.25, 0.0);
+    NearestNeighborIndex index;
+    build_index(pts, index);
+    std::size_t boundary_cases = 0;
+    for (std::size_t q = 0; q < pts.size(); q += 3) {
+        for (std::size_t t = 1; t < pts.size(); t += 37) {
+            const Vector3d dv = pts[t] - pts[q];
+            const double dx = dv.x(), dy = dv.y(), dz = dv.z();
+            const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (d <= 0.0) continue;
+            for (const double r : {d, std::nextafter(d, 0.0), std::nextafter(d, kInf)}) {
+                ASSERT_EQ(radius(index, pts[q], r), brute_radius(pts, pts[q], r))
+                    << "query " << q << " target " << t;
+                ++boundary_cases;
+            }
+        }
+    }
+    EXPECT_GT(boundary_cases, 1000u);
+}
+
+TEST(NearestNeighborRadiusTest, ScaleRobustAtSmallAndLargeCoordinates) {
+    for (const double scale : {1e-6, 1.0, 1e6}) {
+        const Points pts = {scale * Vector3d(0, 0, 0), scale * Vector3d(1, 0, 0),
+                            scale * Vector3d(0, 2, 0), scale * Vector3d(1, 1, 1)};
+        NearestNeighborIndex index;
+        build_index(pts, index);
+        for (const double f : {0.5, 1.0, 1.5, 2.0}) {
+            EXPECT_EQ(radius(index, pts[0], f * scale), brute_radius(pts, pts[0], f * scale));
+        }
+    }
+}
+
+TEST(NearestNeighborRadiusTest, RejectsInvalidInputsAndLeavesOutputUnchanged) {
+    NearestNeighborIndex index;
+    build_index(lattice_3x3x3(), index);
+    const Indices before = {7, 8};
+    const double tiny = std::sqrt(std::numeric_limits<double>::min()) / 2.0;
+    const double huge = std::sqrt(std::numeric_limits<double>::max());
+    struct Case {
+        Vector3d q;
+        double r;
+        NearestNeighborOutcome expected;
+    };
+    const Case cases[] = {
+        {Vector3d::Zero(), 0.0, NearestNeighborOutcome::InvalidInput},
+        {Vector3d::Zero(), -1.0, NearestNeighborOutcome::InvalidInput},
+        {Vector3d::Zero(), kNaN, NearestNeighborOutcome::InvalidInput},
+        {Vector3d::Zero(), kInf, NearestNeighborOutcome::InvalidInput},
+        {Vector3d::Zero(), tiny, NearestNeighborOutcome::InvalidInput},   // r*r underflows
+        {Vector3d::Zero(), huge, NearestNeighborOutcome::InvalidInput},   // enlarged r*r overflows
+        {Vector3d(kNaN, 0, 0), 1.0, NearestNeighborOutcome::NonFinite},
+        {Vector3d(0, kInf, 0), 1.0, NearestNeighborOutcome::NonFinite},
+    };
+    for (const Case& c : cases) {
+        Indices out = before;
+        NearestNeighborOutcome outcome = NearestNeighborOutcome::Success;
+        EXPECT_FALSE(index.radius_neighbors(c.q, c.r, out, outcome).is_ok());
+        EXPECT_EQ(outcome, c.expected);
+        EXPECT_EQ(out, before);
+    }
+    // An unbuilt index is rejected.
+    NearestNeighborIndex unbuilt;
+    Indices out = before;
+    NearestNeighborOutcome outcome = NearestNeighborOutcome::Success;
+    EXPECT_FALSE(unbuilt.radius_neighbors(Vector3d::Zero(), 1.0, out, outcome).is_ok());
+    EXPECT_EQ(outcome, NearestNeighborOutcome::InvalidInput);
+    EXPECT_EQ(out, before);
+}
+
+TEST(NearestNeighborRadiusTest, FarQueryWithOverflowingDistanceReturnsNothing) {
+    NearestNeighborIndex index;
+    build_index(lattice_3x3x3(), index);
+    // Squared distances overflow to Inf: never within a supported radius.
+    EXPECT_TRUE(radius(index, Vector3d(1e300, 0, 0), 10.0).empty());
+}
+
 }  // namespace

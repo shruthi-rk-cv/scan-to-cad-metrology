@@ -13,6 +13,8 @@ inline constexpr int kFail = 3;
 inline constexpr int kInsufficientCoverage = 4;
 inline constexpr int kRegistrationFailure = 5;
 inline constexpr int kInternalError = 6;
+// INCONCLUSIVE verdict (SPEC §9.5). Appended so that existing codes keep their values.
+inline constexpr int kInconclusive = 7;
 
 }  // namespace scan_to_cad::cli_exit
 

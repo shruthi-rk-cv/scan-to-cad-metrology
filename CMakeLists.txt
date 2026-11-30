@@ -76,7 +76,11 @@ target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapter
 # §12). Depends on deviation, cad and core only; no sim dependency (SPEC §3.2).
 add_library(scan_to_cad_inspection STATIC
     src/inspection/tolerance_band.cpp
-    src/inspection/tolerance_classification.cpp)
+    src/inspection/tolerance_classification.cpp
+    src/inspection/inspection_region.cpp
+    src/inspection/defect_regions.cpp
+    src/inspection/surface_coverage.cpp
+    src/inspection/inspection_verdict.cpp)
 target_link_libraries(scan_to_cad_inspection
     PUBLIC scan_to_cad_deviation scan_to_cad_cad scan_to_cad_core)
 
@@ -344,7 +348,12 @@ set_tests_properties(report_tests PROPERTIES
 
 # Tolerance tests (SPEC §9.2, §12, §15.2). The fixtures are the header-only
 # report fixtures; no report library or Open3D test helper is linked.
-add_executable(inspection_tests tests/inspection/test_tolerance.cpp)
+add_executable(inspection_tests
+    tests/inspection/test_tolerance.cpp
+    tests/inspection/test_inspection_region.cpp
+    tests/inspection/test_defect_regions.cpp
+    tests/inspection/test_surface_coverage.cpp
+    tests/inspection/test_inspection_verdict.cpp)
 target_link_libraries(inspection_tests PRIVATE scan_to_cad_inspection GTest::gtest_main)
 target_compile_definitions(inspection_tests PRIVATE
     SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
