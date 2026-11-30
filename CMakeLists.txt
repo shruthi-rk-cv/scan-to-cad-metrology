@@ -49,13 +49,15 @@ target_link_libraries(scan_to_cad_cad PUBLIC scan_to_cad_core scan_to_cad_adapte
 # only through scan_to_cad_adapters; no sim dependency (SPEC §3.2, §10.4).
 add_library(scan_to_cad_deviation STATIC
     src/deviation/point_to_mesh_deviation.cpp
-    src/deviation/signed_deviation.cpp)
+    src/deviation/signed_deviation.cpp
+    src/deviation/deviation_statistics.cpp)
 target_link_libraries(scan_to_cad_deviation PUBLIC scan_to_cad_cad scan_to_cad_core scan_to_cad_adapters)
 
 add_executable(deviation_tests
     tests/deviation/test_mesh_distance_query.cpp
     tests/deviation/test_point_to_mesh_deviation.cpp
-    tests/deviation/test_signed_deviation.cpp)
+    tests/deviation/test_signed_deviation.cpp
+    tests/deviation/test_deviation_statistics.cpp)
 target_link_libraries(deviation_tests PRIVATE scan_to_cad_deviation GTest::gtest_main)
 
 add_test(NAME deviation_tests COMMAND deviation_tests)
@@ -66,8 +68,19 @@ set_tests_properties(deviation_tests PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=1")
 
 # STL loading (SPEC §6.2).
-add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp src/io/ply_writer.cpp)
+add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp src/io/ply_writer.cpp
+    src/io/atomic_file.cpp)
 target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters scan_to_cad_cad)
+
+# Per-point deviation CSV and colored PLY heatmap (SPEC §6.8, §18.2, §18.3).
+# Depends on deviation, io, cad and core only; no sim dependency (SPEC §3.2,
+# §10.4). Open3D is not used by this library.
+add_library(scan_to_cad_report STATIC
+    src/report/deviation_export.cpp
+    src/report/deviation_csv.cpp
+    src/report/deviation_heatmap.cpp)
+target_link_libraries(scan_to_cad_report
+    PUBLIC scan_to_cad_deviation scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
 
 # CAD reference-surface workflow and the command-line executable (SPEC §6.9).
 # Open3D is reached only through scan_to_cad_adapters.
@@ -293,4 +306,55 @@ add_test(NAME registration_benchmark_tests COMMAND registration_benchmark_tests)
 # only (SPEC §14, §24 D10); production thread settings are not changed.
 set_tests_properties(registration_benchmark_tests PROPERTIES
     LABELS "unit;integration"
+    ENVIRONMENT "OMP_NUM_THREADS=1")
+
+# Report tests (SPEC §15.2, §18). The test-only Open3D helper confirms that the
+# colored PLY loads in the installed Open3D. It is test code, is not part of the
+# production report library, and sits in its own static library so that Open3D
+# include paths (which carry a bundled GoogleTest) do not reach the test target.
+add_library(report_test_open3d_loader STATIC tests/report/open3d_ply_loader.cpp)
+target_include_directories(report_test_open3d_loader PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/report)
+target_link_libraries(report_test_open3d_loader
+    PUBLIC scan_to_cad_core
+    PRIVATE Open3D::Open3D)
+
+add_executable(report_tests
+    tests/report/test_deviation_csv.cpp
+    tests/report/test_deviation_heatmap.cpp)
+target_link_libraries(report_tests PRIVATE
+    scan_to_cad_report report_test_open3d_loader GTest::gtest_main)
+target_compile_definitions(report_tests PRIVATE
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_test(NAME report_tests COMMAND report_tests)
+# OMP_NUM_THREADS=1 gives single-thread Open3D execution for this test run
+# only (SPEC §14, §24 D10); production thread settings are not changed.
+set_tests_properties(report_tests PROPERTIES
+    LABELS unit
+    ENVIRONMENT "OMP_NUM_THREADS=1")
+
+# Deviation measurement validation (SPEC §10.4, §16.1). Validation code: it
+# may depend on sim and ground truth; the deviation and report code it calls
+# receives none of it. Nothing in the inspection path links this library.
+add_library(scan_to_cad_deviation_validation STATIC
+    src/validation/deviation_validation.cpp)
+target_link_libraries(scan_to_cad_deviation_validation
+    PUBLIC scan_to_cad_report scan_to_cad_deviation scan_to_cad_sim
+           scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+
+add_executable(deviation_validation apps/deviation_validation.cpp)
+target_link_libraries(deviation_validation PRIVATE scan_to_cad_deviation_validation)
+target_compile_definitions(deviation_validation PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
+
+add_executable(deviation_validation_tests tests/validation/test_deviation_validation.cpp)
+target_link_libraries(deviation_validation_tests PRIVATE
+    scan_to_cad_deviation_validation GTest::gtest_main)
+target_compile_definitions(deviation_validation_tests PRIVATE
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+
+add_test(NAME deviation_validation_tests COMMAND deviation_validation_tests)
+set_tests_properties(deviation_validation_tests PROPERTIES
+    LABELS "unit;integration;validation"
     ENVIRONMENT "OMP_NUM_THREADS=1")

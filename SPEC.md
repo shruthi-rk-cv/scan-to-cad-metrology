@@ -48,7 +48,14 @@ The system SHALL estimate the rigid pose of a scan relative to a CAD reference m
 | Signed deviation | Positive when the surface lies outside the material along the outward CAD normal; negative when inside. Defined only in `SIGNED` mode (Section 7). |
 | Unsigned deviation | `|d|`, the Euclidean distance to the nearest CAD surface point. Used only in `UNSIGNED_FALLBACK` mode. |
 | Normal-projected deviation (recorded 2026-11-30) | `(p − c) · n`, where `c` is the double-precision closest point on the selected CAD triangle and `n` the unit reference normal of the feature containing `c` (Section 9.1). An approximation, reported separately; it is not a point-to-mesh distance and is not interchangeable with the signed or unsigned deviation. |
-| Statistics | Mean, RMS and maximum are defined over the absolute deviation unless the field name states otherwise. Percentiles are over the absolute deviation. |
+| Statistics | Mean, RMS and maximum are defined over the absolute deviation unless the field name states otherwise. Percentiles are over the absolute deviation. Definitions, populations and conventions are recorded in the clarification below. |
+
+**Statistics clarification (recorded 2026-11-30).**
+- *Populations.* Statistics are computed over four separate populations that are never merged; each is reported with its count `N`, which is the denominator of every statistic of that population. `UnsignedMagnitude`: every record with a valid unsigned measurement, in both deviation modes, value `distance_mm`; sign-ambiguous records remain members. `SignedDetermined`: records whose sign state is `Determined` (`SIGNED` mode only), value the signed deviation. `NormalProjectedMagnitude`: records with a normal-projected value, value its absolute value. `NormalProjectedDirectional`: records with a normal-projected value whose sign state is `Determined`. Records absent from a population are counted and not replaced by zero; no record is removed by the size of its deviation (Section 11.1).
+- *Normal-projected statistics* are approximate (Section 2). `Determined` is a conservative eligibility criterion for the directional population, which excludes values within the Float32 ambiguity band (Section 9.1); it is not an independent proof of the accuracy of the normal projection.
+- *Definitions.* The standard deviation is the population standard deviation (divisor `N`) of the stored values (signed values for signed populations, magnitudes for magnitude populations), zero for `N = 1`. The RMS is `sqrt(Σx²/N)`. The 95th percentile of the absolute deviation uses the nearest-rank convention: the `k`-th smallest value with `k = ⌈0.95 N⌉`, computed in integers as `k = N − ⌊N/20⌋`; it is always an observed value. Sums use ascending order of the values with compensated (Neumaier) summation and a two-pass variance, so that the statistics are bitwise invariant under permutation of the points.
+- *Empty populations* have `N = 0` and no statistic value (never NaN, Inf or zero).
+- Manufacturing-tolerance statistics and out-of-tolerance fractions are not part of this clarification.
 
 ---
 
@@ -109,8 +116,8 @@ Contains units, registration parameters, random seed (synthetic mode), tolerance
 | Artifact | Producer | Required | Content |
 |---|---|---|---|
 | `result.json` | `inspect` | Yes | Verdict, transform, registration status and metrics, deviation mode and statistics, point ledger (Section 11), coverage, defects, outlier diagnostics, parameters, versions |
-| `deviations.csv` | `inspect` | Yes | One row per **evaluated** point, real or synthetic (Section 11.3) |
-| `heatmap.ply` | `inspect` | Yes | Evaluated points only, in CAD-aligned coordinates, with per-vertex colours (Section 18.3) |
+| `deviations.csv` | `inspect` | Yes | One row per **input** point, real or synthetic, with an explicit disposition (Section 11.3) |
+| `heatmap.ply` | `inspect` | Yes | Evaluated points with a finite CAD-aligned position, in CAD-aligned coordinates, with per-vertex colours (Section 18.3) |
 | `report.html` | `inspect` | **Yes (mandatory)** | Lightweight self-contained HTML (Section 18.4). Contains no simulator ground truth. |
 | `manifest.json` | `inspect` | Yes | Seed of the scan source if known, input file hashes, library versions, build type, thread count, command line. Contains no simulator ground truth. |
 | `simulation/ground_truth.csv` | `simulate` only | Synthetic runs | Simulator-owned ground-truth labels (Section 10.3) |
@@ -189,7 +196,7 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
    - outward orientation is confirmed: the enclosed volume `V = (1/6) Σ det(v₀, v₁, v₂)` over outward-oriented triangles is positive;
    - the shell structure is a single closed shell. Disconnected shells and nested shells (for example an internal cavity) are NOT eligible in this version, because the single-shell sign convention of Section 2 does not define the sign for points inside a nested or additional shell.
 4. Verify the sign convention numerically before use: a fixed set of reference points inside and outside the mesh (determined from the closed-shell volume test) MUST receive the expected sign from the signed-distance query. Failure of this check makes the mode ineligible.
-5. Otherwise the mode is `UNSIGNED_FALLBACK`, which is **explicitly labelled**. The mode, its reason and every failed check are written to `result.json`, `manifest.json`, the HTML banner and the CSV metadata, and a warning is recorded.
+5. Otherwise the mode is `UNSIGNED_FALLBACK`, which is **explicitly labelled**. The mode, its reason and every failed check are written to `result.json`, `manifest.json` and the HTML banner, and a warning is recorded. The mode is carried in the CSV by the `deviation_mode` column of every row (Section 11.3); the CSV has no metadata lines.
 6. Sample reference points on the surface, area-weighted, recording face index and barycentric coordinates.
 
 In `UNSIGNED_FALLBACK` mode, signed deviations are not reported, and tolerance evaluation uses only the absolute limit `|d| ≤ t` (Section 9.2). If validity cannot be established for any reason (including failure to run the self-intersection or sign checks), the mode SHALL be `UNSIGNED_FALLBACK`, never `SIGNED`.
@@ -370,26 +377,30 @@ Rules are evaluated in the fixed order listed in Section 11.1. A point excluded 
 - `input_points`: total points read from the scan (for synthetic runs, the full scan including outliers).
 - `excluded_non_finite`: points with NaN or Inf coordinates.
 - `excluded_outside_roi`: finite points outside the declared ROI.
-- `evaluated`: points written to `deviations.csv` and used for deviation statistics, tolerance evaluation, defects and coverage.
+- `evaluated`: finite points inside the declared ROI. Every evaluated point is subject to deviation evaluation, tolerance evaluation, defects and coverage.
 
 Invariant: `input_points = excluded_non_finite + excluded_outside_roi + evaluated`. The writer checks this invariant, and a violation is an internal error that prevents output.
+
+**Clarification (recorded 2026-11-30).** Attempted evaluation is distinct from a successful measurement. `evaluated = measured + query_failed`: `measured` points have a valid unsigned measurement; `query_failed` points are finite, were evaluated, and have no verified measurement (for example a transformed point that is not representable in Float32, no usable backend candidate, or a failed consistency check of Section 6.10). A `query_failed` point remains in the ledger and in the output files with an explicit measurement status, carries no measurement, is never reported as a zero deviation and receives no tolerance classification. How such a point enters tolerance evaluation and the verdict is defined with the tolerance evaluation and is not specified here. The deviation stage checks `input_points = excluded_non_finite + query_failed + measured` before ROI exclusion, which is a later disposition (Section 11.2).
 
 Registration working-cloud exclusion (Section 8.1) is not a ledger disposition. It acts on downsampled voxel means of a registration-only copy and is based on neighbourhood support, not on deviation from the CAD surface; it never changes the scan used for deviation computation, so no inspection point is removed by it. Points that the working cloud excludes, including physical defects such as isolated protrusions, remain in the original scan and are evaluated under Section 11.1.
 
 Correspondence rejection during ICP (Section 8.2) affects the fit only. It does not remove a point from the scan, so it is reported as a registration diagnostic (inlier correspondence counts per iteration), not as a ledger entry.
 
 ### 11.3 `deviations.csv` content
-- One row per **evaluated** point, whether real or synthetic.
+- One row per **input** point, whether real or synthetic, in input order, so that the row count equals `input_points`. Points excluded as non-finite or outside the ROI, and evaluated points whose measurement failed, have rows with an explicit disposition and measurement status. There is no separate evaluated-only CSV.
 - Real scans are not assumed to be inliers and contain no ground-truth information.
-- Columns: `index` (scan point index), `point_source` (`REAL` or `SYNTHETIC`), `x_scan`, `y_scan`, `z_scan`, `x_cad_aligned`, `y_cad_aligned`, `z_cad_aligned`, `cad_face`, `signed_dev_mm` (empty in `UNSIGNED_FALLBACK` mode), `abs_dev_mm`, `in_tolerance` (`true`/`false`).
+- Columns, in this order: `index` (scan point index), `point_source` (`REAL` or `SYNTHETIC`), `x_scan`, `y_scan`, `z_scan`, `x_cad_aligned`, `y_cad_aligned`, `z_cad_aligned`, `cad_face`, `signed_dev_mm`, `abs_dev_mm`, `in_tolerance`, `deviation_mode` (`SIGNED` or `UNSIGNED_FALLBACK`, on every row), `point_disposition` (`EVALUATED`, `EXCLUDED_NON_FINITE`, `EXCLUDED_OUTSIDE_ROI`), `measurement_status` (`VALID`, `QUERY_FAILED`, `NOT_EVALUATED`), `x_cad_closest`, `y_cad_closest`, `z_cad_closest`, `sign_state` (`NOT_ATTEMPTED`, `NO_UNSIGNED_MEASUREMENT`, `DETERMINED`, `AMBIGUOUS`), `sign_ambiguity` (empty unless `AMBIGUOUS`: `WITHIN_FLOAT32_BAND`, `REFERENCE_NORMAL_UNDEFINED`, `DOT_PRODUCT_NOT_DETERMINED`), `normal_projected_dev_mm`, `normal_source` (`FACE`, `EDGE`, `VERTEX`), `normal_projected_sign_reliable` (`true` if and only if `sign_state` is `DETERMINED`, otherwise `false`; empty without a normal-projected value).
+- **Unavailable values** are empty fields: never NaN, Inf or a substituted zero. `signed_dev_mm` is present only when the sign is determined (empty in `UNSIGNED_FALLBACK` mode and for an ambiguous sign); `abs_dev_mm`, `cad_face` and the closest point are present only for a valid measurement; scan and aligned coordinates are empty where the value is not finite. `in_tolerance` (`true`/`false`) is empty wherever no tolerance classification exists, in particular before tolerance evaluation is implemented and for points without a measurement.
+- `normal_projected_dev_mm` is the approximate quantity of Section 2.
 - `point_source` is taken from the run configuration (synthetic input or real input), not from any ground-truth label.
 - Ground-truth labels are not in this file.
 
 ### 11.4 Point-count consistency in outputs
-`result.json` reports the ledger of Section 11.2 and is the single source of truth for counts. The following SHALL equal `evaluated`:
-- the row count of `deviations.csv`,
-- the vertex count of `heatmap.ply`,
-- the evaluated count shown in `report.html`.
+`result.json` reports the ledger of Section 11.2 and is the single source of truth for counts.
+- The row count of `deviations.csv` SHALL equal `input_points`, and the number of its rows with disposition `EVALUATED` SHALL equal `evaluated`.
+- The vertex count of `heatmap.ply` SHALL equal `evaluated` less the evaluated points whose CAD-aligned position is not finite. Such points cannot be written; their number is reported explicitly and they remain in `deviations.csv`.
+- The evaluated count shown in `report.html` SHALL equal `evaluated`.
 
 ### 11.5 Outlier diagnostics (non-authoritative)
 - Outlier diagnostics report, for evaluated points, the distance distribution beyond the configured diagnostic radius, and the number of such points.
@@ -526,12 +537,12 @@ No result file SHALL contain NaN or Inf values. The writers check this.
 Top-level fields: `schema_version`, `units`, `input` (file names and hashes), `cad_validation` (including the eligibility checks of Section 7), `deviation_mode` with reason, `registration` (status, `T_scan_to_cad_est` as a 4×4 array, metrics, degeneracy flags, ICP termination reason), `point_ledger` (Section 11.2), `deviation` (statistics in mm), `coverage`, `tolerance`, `defects` (array), `outlier_diagnostics` (Section 11.5), `verdict` (`PASS`, `FAIL`, `INSUFFICIENT COVERAGE`, or `null`), `warnings`.
 
 ### 18.2 `deviations.csv`
-As specified in Section 11.3. The deviation mode is in `result.json` and the HTML report, not in a comment line. The header and column order are part of the schema version.
+As specified in Section 11.3. The deviation mode is in every row's `deviation_mode` column, in `result.json` and in the HTML report; the CSV has no comment or metadata lines. The header and column order are part of the schema version.
 
 ### 18.3 `heatmap.ply`
 - Binary or ASCII PLY with `x y z` and `red green blue` per vertex.
-- **Vertices are exactly the evaluated points**, at their CAD-aligned coordinates `p_cad_aligned`. Excluded points are omitted. The vertex count equals `evaluated` (Section 11.4).
-- Colours use a diverging colour map clamped to a configured symmetric range in `SIGNED` mode, or a sequential map over `[0, configured max]` in `UNSIGNED_FALLBACK` mode. The map and range are recorded in `result.json`.
+- **Vertices are the evaluated points** with a finite CAD-aligned position, at their coordinates `p_cad_aligned`. Excluded points are omitted. The vertex count equals `evaluated` less the explicitly reported omissions of Section 11.4. Evaluated points without a valid measurement are retained and drawn in a distinct no-measurement colour; they are never drawn as a zero deviation. In `SIGNED` mode a point with an ambiguous sign is drawn in a distinct sign-undetermined colour.
+- Colours use a diverging colour map clamped to a configured symmetric range in `SIGNED` mode, or a sequential map over `[0, configured max]` in `UNSIGNED_FALLBACK` mode. The map and range are recorded in `result.json`. The range is an explicitly configured finite positive visualization range in mm, has no default and is independent of any manufacturing tolerance. The range accounting distinguishes values exactly at an end of the range from values clipped beyond it.
 
 ### 18.4 `report.html` (mandatory)
 - Single file, inline CSS, no JavaScript network requests, no external fonts or images.
@@ -598,7 +609,7 @@ Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are already
 5. Kabsch fixtures cover the degenerate cases of Section 8.3, and non-collinear coplanar correspondences are accepted.
 6. A fixed-seed synthetic run produces repeatable results within Section 15.1 tolerances across two consecutive runs. Byte-identical output is checked only in single-thread mode.
 7. A synthetic run with outliers includes them in the scan and does not remove them by label. The test verifies that the inspection path does not read any `simulation/` file.
-8. The point ledger satisfies the invariant of Section 11.2 for real and synthetic runs, and the `deviations.csv` row count and `heatmap.ply` vertex count equal `evaluated`.
+8. The point ledger satisfies the invariant of Section 11.2 for real and synthetic runs, the `deviations.csv` row count equals `input_points`, and its `EVALUATED` row count and the `heatmap.ply` vertex count equal `evaluated` less the explicitly reported omissions of Section 11.4.
 9. Ground truth matches the simulator's records and is not produced by the inspection distance queries. This is checked by code structure (no `sim` include in `inspection`, `deviation` or `report`) and by a test in which the simulator is excluded from the inspection build.
 10. The inspection manifest and `report.html` contain no simulator ground truth.
 11. Output validity: JSON parses against the documented structure; CSV header and row count match; PLY loads in Open3D with colours; `report.html` contains no external resource references.
@@ -630,8 +641,9 @@ Each row maps a requirement to the section that states it, the module that imple
 | SIM-2 | Ground truth is simulator-owned and never read by inspection | 10.3, 10.4 | `sim`, `inspection`, `report` | code-structure check and build-exclusion test (Section 22.9) |
 | SIM-3 | Synthetic outliers are included and not removed by label | 10.2, 11.1 | `sim`, `inspection` | integration test (Section 22.7) |
 | ACC-1 | Point ledger invariant holds; counts agree across outputs | 11.2, 11.4 | `inspection`, `report` | ledger unit test and output-count test (Section 22.8) |
-| OUT-1 | `deviations.csv` lists evaluated points with no ground-truth columns | 11.3 | `report` | CSV schema test |
-| OUT-2 | `heatmap.ply` vertices are exactly evaluated points, in CAD-aligned coordinates | 18.3 | `report` | PLY load test against ledger |
+| STA-1 | Statistics are computed over separate, explicitly counted populations with documented conventions | 2 | `deviation` | statistics unit tests |
+| OUT-1 | `deviations.csv` has one row per input point with an explicit disposition and no ground-truth columns | 11.3 | `report` | CSV schema test |
+| OUT-2 | `heatmap.ply` vertices are the evaluated points with finite CAD-aligned positions, in CAD-aligned coordinates, with explicit omission counts | 11.4, 18.3 | `report` | PLY load test against ledger |
 | OUT-3 | `report.html` is mandatory, self-contained, and shows deviation mode | 18.4 | `report` | HTML validity test (Section 22.11) |
 | TOL-1 | Numerical test tolerances are separate from inspection tolerances | 12 | `tests`, `inspection` | include-separation test |
 | REP-1 | Repeatability for fixed seed, configuration and build | 14 | `sim`, `inspection` | two-run regression test |

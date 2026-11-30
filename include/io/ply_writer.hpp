@@ -10,12 +10,20 @@
 // locale. Identical input therefore gives byte-identical output; the header
 // holds no timestamp, path or version.
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "core/point_cloud.hpp"
 #include "core/status.hpp"
 
 namespace scan_to_cad {
+
+struct Rgb8 {
+    std::uint8_t r = 0;
+    std::uint8_t g = 0;
+    std::uint8_t b = 0;
+};
 
 // Writes `cloud` to `path`, which must end in ".ply" (case-insensitive).
 //
@@ -31,6 +39,15 @@ namespace scan_to_cad {
 // file APIs are used.
 [[nodiscard]] Status write_ply_point_cloud(const std::string& path,
                                            const PointCloud& cloud);
+
+// As write_ply_point_cloud, with one `property uchar red/green/blue` triple
+// per vertex (decimal 0..255) after the coordinates. `colors` must have one
+// entry per point (error otherwise; nothing is written). The uncoloured
+// format above is unchanged byte for byte. The write itself uses
+// write_file_atomic (io/atomic_file.hpp).
+[[nodiscard]] Status write_ply_colored_point_cloud(
+    const std::string& path, const PointCloud& cloud,
+    const std::vector<Rgb8>& colors);
 
 }  // namespace scan_to_cad
 

@@ -219,4 +219,43 @@ TEST_F(PlyWriterTest, NeverTouchesAnUnrelatedExistingTemporaryFile) {
     EXPECT_EQ(entry_count(dir_), 2u);
 }
 
+// Colored variant (SPEC §18.3). The uncoloured format is covered above and is
+// unchanged; the coloured one differs only by the three uchar properties and
+// the trailing decimal bytes. Exact comparisons.
+TEST_F(PlyWriterTest, ColoredWriterEmitsColourPropertiesAndBytes) {
+    const fs::path out = in_dir("c.ply");
+    const PointCloud cloud = make_cloud({{1, 2, 3}, {-0.5, 0.25, 8}});
+    const std::vector<scan_to_cad::Rgb8> colors = {{0, 128, 255}, {7, 7, 7}};
+    ASSERT_TRUE(scan_to_cad::write_ply_colored_point_cloud(out.string(), cloud, colors).is_ok());
+    EXPECT_EQ(read_file(out),
+              "ply\nformat ascii 1.0\ncomment unit mm\nelement vertex 2\n"
+              "property double x\nproperty double y\nproperty double z\n"
+              "property uchar red\nproperty uchar green\nproperty uchar blue\n"
+              "end_header\n1 2 3 0 128 255\n-0.5 0.25 8 7 7 7\n");
+    EXPECT_EQ(entry_count(dir_), 1u);
+}
+
+TEST_F(PlyWriterTest, ColoredWriterRejectsInvalidInputAndPreservesDestination) {
+    const fs::path out = in_dir("c.ply");
+    write_file(out, "old");
+    const PointCloud cloud = make_cloud({{1, 2, 3}, {4, 5, 6}});
+    // Colour count mismatch, non-finite point, wrong extension.
+    EXPECT_FALSE(scan_to_cad::write_ply_colored_point_cloud(out.string(), cloud, {{1, 2, 3}}).is_ok());
+    const PointCloud bad = make_cloud({{1, 2, 3}, {std::nan(""), 0, 0}});
+    EXPECT_FALSE(scan_to_cad::write_ply_colored_point_cloud(out.string(), bad, {{0, 0, 0}, {0, 0, 0}}).is_ok());
+    EXPECT_FALSE(scan_to_cad::write_ply_colored_point_cloud(in_dir("c.txt").string(), cloud,
+                                                            {{0, 0, 0}, {0, 0, 0}})
+                     .is_ok());
+    EXPECT_EQ(read_file(out), "old");
+    EXPECT_EQ(entry_count(dir_), 1u);
+}
+
+TEST_F(PlyWriterTest, ColoredWriterIsByteIdenticalForIdenticalInput) {
+    const PointCloud cloud = make_cloud({{0.1, 0.2, 0.3}, {1e-9, 1e9, -3}});
+    const std::vector<scan_to_cad::Rgb8> colors = {{1, 2, 3}, {250, 251, 252}};
+    ASSERT_TRUE(scan_to_cad::write_ply_colored_point_cloud(in_dir("a.ply").string(), cloud, colors).is_ok());
+    ASSERT_TRUE(scan_to_cad::write_ply_colored_point_cloud(in_dir("b.ply").string(), cloud, colors).is_ok());
+    EXPECT_EQ(read_file(in_dir("a.ply")), read_file(in_dir("b.ply")));
+}
+
 }  // namespace
