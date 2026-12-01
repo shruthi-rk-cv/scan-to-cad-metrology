@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">Measurement error versus noise and the algorithm error against the numerical bound</title><desc id="d">Signed total error RMSE and bias versus sigma, unsigned magnitude bias in the defect-free null, algorithm error</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="22.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">Measurement error under noise (supplied true alignment)</text>
+<line x1="60.0" y1="235.0" x2="290.0" y2="235.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="239.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.00</text>
+<line x1="60.0" y1="172.5" x2="290.0" y2="172.5" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="176.5" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.05</text>
+<line x1="60.0" y1="110.0" x2="290.0" y2="110.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="114.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.10</text>
+<line x1="60.0" y1="60.0" x2="60.0" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="60.0" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.00</text>
+<line x1="142.1" y1="60.0" x2="142.1" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="142.1" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.05</text>
+<line x1="224.3" y1="60.0" x2="224.3" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="224.3" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.10</text>
+<line x1="60.0" y1="260.0" x2="290.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<line x1="60.0" y1="60.0" x2="60.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<text x="175.0" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">noise σ (mm)</text>
+<text x="20.0" y="52.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">error (mm)</text>
+<polyline points="60.0,235.0 290.0,60.0" fill="none" stroke="#c8c8c8" stroke-width="1.6" stroke-dasharray="4 3"/>
+<circle cx="142.1" cy="172.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.05_N20000 RMSE 0.0500</title></circle>
+<polygon points="142.1,230.9 146.1,234.9 142.1,238.9 138.1,234.9" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.05_N20000 bias 0.0001</title></polygon>
+<circle cx="183.2" cy="141.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.075_N20000 RMSE 0.0749</title></circle>
+<polygon points="183.2,230.6 187.2,234.6 183.2,238.6 179.2,234.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.075_N20000 bias 0.0003</title></polygon>
+<circle cx="224.3" cy="110.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.1_N20000 RMSE 0.0998</title></circle>
+<polygon points="224.3,230.2 228.3,234.2 224.3,238.2 220.3,234.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.1_N20000 bias 0.0007</title></polygon>
+<circle cx="265.4" cy="79.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.125_N20000 RMSE 0.1246</title></circle>
+<polygon points="265.4,229.6 269.4,233.6 265.4,237.6 261.4,233.6" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.125_N20000 bias 0.0011</title></polygon>
+<circle cx="92.9" cy="210.0" r="4" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.02 RMSE 0.0200</title></circle>
+<polygon points="92.9,231.0 96.9,235.0 92.9,239.0 88.9,235.0" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.02 bias -0.0000</title></polygon>
+<circle cx="142.1" cy="172.5" r="4" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.05 RMSE 0.0500</title></circle>
+<polygon points="142.1,230.9 146.1,234.9 142.1,238.9 138.1,234.9" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.05 bias 0.0001</title></polygon>
+<circle cx="224.3" cy="110.3" r="4" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.1 RMSE 0.0998</title></circle>
+<polygon points="224.3,230.2 228.3,234.2 224.3,238.2 220.3,234.2" fill="#00b894" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.1 bias 0.0006</title></polygon>
+<circle cx="92.9" cy="210.0" r="4" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.02 RMSE 0.0200</title></circle>
+<polygon points="92.9,231.0 96.9,235.0 92.9,239.0 88.9,235.0" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.02 bias -0.0000</title></polygon>
+<circle cx="142.1" cy="172.5" r="4" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.05 RMSE 0.0500</title></circle>
+<polygon points="142.1,230.9 146.1,234.9 142.1,238.9 138.1,234.9" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.05 bias 0.0001</title></polygon>
+<circle cx="224.3" cy="110.3" r="4" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.1 RMSE 0.0998</title></circle>
+<polygon points="224.3,230.2 228.3,234.2 224.3,238.2 220.3,234.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.1 bias 0.0006</title></polygon>
+<text x="60.0" y="292.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">circle: RMSE, diamond: bias, dashed: y = σ</text>
+<rect x="60.0" y="302.0" width="12.0" height="12.0" rx="0" fill="#257de0"></rect>
+<text x="77.0" y="312.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">defect-free (Z)</text>
+<rect x="204.0" y="302.0" width="12.0" height="12.0" rx="0" fill="#00b894"></rect>
+<text x="221.0" y="312.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">bump (A)</text>
+<rect x="299.0" y="302.0" width="12.0" height="12.0" rx="0" fill="#f0a030"></rect>
+<text x="316.0" y="312.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">pocket (A)</text>
+<line x1="360.0" y1="260.0" x2="590.0" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="354.0" y="264.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.00</text>
+<line x1="360.0" y1="193.3" x2="590.0" y2="193.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="354.0" y="197.3" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.04</text>
+<line x1="360.0" y1="126.7" x2="590.0" y2="126.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="354.0" y="130.7" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.08</text>
+<line x1="360.0" y1="60.0" x2="590.0" y2="60.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="354.0" y="64.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.12</text>
+<line x1="360.0" y1="60.0" x2="360.0" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="360.0" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.00</text>
+<line x1="442.1" y1="60.0" x2="442.1" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="442.1" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.05</text>
+<line x1="524.3" y1="60.0" x2="524.3" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="524.3" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0.10</text>
+<line x1="360.0" y1="260.0" x2="590.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<line x1="360.0" y1="60.0" x2="360.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<text x="475.0" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">noise σ (mm)</text>
+<text x="320.0" y="52.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">magnitude bias (mm)</text>
+<polyline points="360.0,260.0 590.0,73.8" fill="none" stroke="#c8c8c8" stroke-width="1.6" stroke-dasharray="4 3"/>
+<circle cx="442.1" cy="193.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.05_N20000 0.0399</title></circle>
+<circle cx="483.2" cy="160.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.075_N20000 0.0598</title></circle>
+<circle cx="524.3" cy="127.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.1_N20000 0.0796</title></circle>
+<circle cx="565.4" cy="94.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.125_N20000 0.0994</title></circle>
+<text x="360.0" y="292.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">dashed: σ·sqrt(2/π) (folded normal)</text>
+<text x="360.0" y="306.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">defect-free inliers (group Z, N = 20000)</text>
+<line x1="660.0" y1="240.0" x2="870.0" y2="240.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="654.0" y="244.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">1e-15</text>
+<line x1="660.0" y1="180.0" x2="870.0" y2="180.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="654.0" y="184.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">1e-12</text>
+<line x1="660.0" y1="120.0" x2="870.0" y2="120.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="654.0" y="124.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">1e-09</text>
+<line x1="660.0" y1="260.0" x2="870.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<line x1="660.0" y1="60.0" x2="660.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<text x="765.0" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal"></text>
+<text x="620.0" y="52.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">max |algorithm error| (mm)</text>
+<text x="675.0" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">A</text>
+<circle cx="675.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.02 1.78e-15</title></circle>
+<circle cx="675.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.05 1.79e-15</title></circle>
+<circle cx="675.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.1 1.79e-15</title></circle>
+<circle cx="675.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.02 1.78e-15</title></circle>
+<circle cx="675.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.05 1.79e-15</title></circle>
+<circle cx="675.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_pocket_s0.1 1.79e-15</title></circle>
+<circle cx="675.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>A_bump_s0.05_f0.01 1.79e-15</title></circle>
+<text x="723.0" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">N</text>
+<circle cx="723.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.125_s0 1.50e-16</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.125_s0.05 1.78e-15</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.125_s0.1 1.78e-15</title></circle>
+<circle cx="723.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.225_s0 1.50e-16</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.225_s0.05 1.78e-15</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.225_s0.1 1.78e-15</title></circle>
+<circle cx="723.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.275_s0 1.50e-16</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.275_s0.05 1.78e-15</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.275_s0.1 1.78e-15</title></circle>
+<circle cx="723.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.5_s0 1.50e-16</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.5_s0.05 1.78e-15</title></circle>
+<circle cx="723.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>N_A-0.5_s0.1 1.78e-15</title></circle>
+<text x="771.0" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Z</text>
+<circle cx="771.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.05_N20000 1.78e-15</title></circle>
+<circle cx="771.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.05_N80000 1.78e-15</title></circle>
+<circle cx="771.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.075_N20000 1.79e-15</title></circle>
+<circle cx="771.0" cy="106.8" r="3.2" fill="#ec4647" stroke="#ffffff" stroke-width="1"><title>Z_s0.075_N80000 4.56e-09</title></circle>
+<circle cx="771.0" cy="235.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.1_N20000 1.78e-15</title></circle>
+<circle cx="771.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.1_N80000 1.79e-15</title></circle>
+<circle cx="771.0" cy="234.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Z_s0.125_N20000 1.79e-15</title></circle>
+<circle cx="771.0" cy="105.2" r="3.2" fill="#ec4647" stroke="#ffffff" stroke-width="1"><title>Z_s0.125_N80000 5.51e-09</title></circle>
+<text x="819.0" y="274.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">O</text>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_none_f0 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_none_f0.001 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_none_f0.01 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_none_f0.05 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_bump_f0 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_bump_f0.001 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_bump_f0.01 1.50e-16</title></circle>
+<circle cx="819.0" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>O_bump_f0.05 1.50e-16</title></circle>
+<line x1="660.0" y1="181.0" x2="870.0" y2="181.0" stroke="#666666" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="870.0" y="177.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">B ≈ 9e-13 mm</text>
+<text x="660.0" y="292.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">points at the floor are exact zero; red: cells above B</text>
+</svg>

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="580" viewBox="0 0 840 580" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">Verdict composition for groups N and O</title><desc id="d">Stacked verdict counts per cell, annotated with the number of runs whose noiseless sampled part exceeds the tolerance</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="24.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">Part-level verdicts, groups N (amplitude × noise) and O (outliers)</text>
+<rect x="16.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#00b894"></rect>
+<text x="33.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">PASS</text>
+<rect x="83.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#ec4647"></rect>
+<text x="100.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">FAIL</text>
+<rect x="150.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#f0a030"></rect>
+<text x="167.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">INCONCLUSIVE</text>
+<rect x="273.0" y="40.0" width="12.0" height="12.0" rx="0" fill="#c8c8c8"></rect>
+<text x="290.0" y="50.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">INSUFFICIENT COVERAGE</text>
+<text x="252.0" y="85.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.125_s0</text>
+<rect x="260.0" y="70.0" width="298.0" height="18.0" rx="3" fill="#00b894"><title>N_A-0.125_s0: 5 PASS</title></rect>
+<text x="409.0" y="84.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="85.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="107.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.125_s0.05</text>
+<rect x="260.0" y="92.0" width="238.0" height="18.0" rx="3" fill="#00b894"><title>N_A-0.125_s0.05: 4 PASS</title></rect>
+<text x="379.0" y="106.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">4</text>
+<rect x="500.0" y="92.0" width="58.0" height="18.0" rx="3" fill="#f0a030"><title>N_A-0.125_s0.05: 1 INCONCLUSIVE</title></rect>
+<text x="529.0" y="106.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="570.0" y="107.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="129.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.125_s0.1</text>
+<rect x="260.0" y="114.0" width="298.0" height="18.0" rx="3" fill="#f0a030"><title>N_A-0.125_s0.1: 5 INCONCLUSIVE</title></rect>
+<text x="409.0" y="128.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="129.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="151.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.225_s0</text>
+<rect x="260.0" y="136.0" width="298.0" height="18.0" rx="3" fill="#00b894"><title>N_A-0.225_s0: 5 PASS</title></rect>
+<text x="409.0" y="150.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="151.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="173.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.225_s0.05</text>
+<rect x="260.0" y="158.0" width="238.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.225_s0.05: 4 FAIL</title></rect>
+<text x="379.0" y="172.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<rect x="500.0" y="158.0" width="58.0" height="18.0" rx="3" fill="#f0a030"><title>N_A-0.225_s0.05: 1 INCONCLUSIVE</title></rect>
+<text x="529.0" y="172.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="570.0" y="173.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="195.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.225_s0.1</text>
+<rect x="260.0" y="180.0" width="238.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.225_s0.1: 4 FAIL</title></rect>
+<text x="379.0" y="194.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<rect x="500.0" y="180.0" width="58.0" height="18.0" rx="3" fill="#f0a030"><title>N_A-0.225_s0.1: 1 INCONCLUSIVE</title></rect>
+<text x="529.0" y="194.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1</text>
+<text x="570.0" y="195.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="217.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.275_s0</text>
+<rect x="260.0" y="202.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.275_s0: 5 FAIL</title></rect>
+<text x="409.0" y="216.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="217.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="239.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.275_s0.05</text>
+<rect x="260.0" y="224.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.275_s0.05: 5 FAIL</title></rect>
+<text x="409.0" y="238.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="239.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="261.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.275_s0.1</text>
+<rect x="260.0" y="246.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.275_s0.1: 5 FAIL</title></rect>
+<text x="409.0" y="260.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="261.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="283.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.5_s0</text>
+<rect x="260.0" y="268.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.5_s0: 5 FAIL</title></rect>
+<text x="409.0" y="282.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="283.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="305.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.5_s0.05</text>
+<rect x="260.0" y="290.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.5_s0.05: 5 FAIL</title></rect>
+<text x="409.0" y="304.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="305.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="327.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">N_A-0.5_s0.1</text>
+<rect x="260.0" y="312.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>N_A-0.5_s0.1: 5 FAIL</title></rect>
+<text x="409.0" y="326.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="327.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="349.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_none_f0</text>
+<rect x="260.0" y="334.0" width="298.0" height="18.0" rx="3" fill="#00b894"><title>O_none_f0: 5 PASS</title></rect>
+<text x="409.0" y="348.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="349.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="371.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_none_f0.001</text>
+<rect x="260.0" y="356.0" width="298.0" height="18.0" rx="3" fill="#f0a030"><title>O_none_f0.001: 5 INCONCLUSIVE</title></rect>
+<text x="409.0" y="370.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="371.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="393.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_none_f0.01</text>
+<rect x="260.0" y="378.0" width="298.0" height="18.0" rx="3" fill="#f0a030"><title>O_none_f0.01: 5 INCONCLUSIVE</title></rect>
+<text x="409.0" y="392.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="393.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="415.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_none_f0.05</text>
+<rect x="260.0" y="400.0" width="298.0" height="18.0" rx="3" fill="#f0a030"><title>O_none_f0.05: 5 INCONCLUSIVE</title></rect>
+<text x="409.0" y="414.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="415.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 0/5, S_surface 0/5</text>
+<text x="252.0" y="437.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_bump_f0</text>
+<rect x="260.0" y="422.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>O_bump_f0: 5 FAIL</title></rect>
+<text x="409.0" y="436.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="437.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="459.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_bump_f0.001</text>
+<rect x="260.0" y="444.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>O_bump_f0.001: 5 FAIL</title></rect>
+<text x="409.0" y="458.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="459.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="481.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_bump_f0.01</text>
+<rect x="260.0" y="466.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>O_bump_f0.01: 5 FAIL</title></rect>
+<text x="409.0" y="480.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="481.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="252.0" y="503.0" font-size="11" fill="#191919" text-anchor="end" font-weight="normal">O_bump_f0.05</text>
+<rect x="260.0" y="488.0" width="298.0" height="18.0" rx="3" fill="#ec4647"><title>O_bump_f0.05: 5 FAIL</title></rect>
+<text x="409.0" y="502.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="570.0" y="503.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample 5/5, S_surface 5/5</text>
+<text x="16.0" y="538.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">S_sample: noiseless sampled part exceeds the tolerance; S_surface: continuum amplitude exceeds the tolerance. Five runs per cell.</text>
+</svg>

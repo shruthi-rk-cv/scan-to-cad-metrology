@@ -30,9 +30,13 @@ justification, not guaranteed outcomes.
 ### 1.2 Verified simulator behaviour
 
 - **Defect geometry.** Face 3 is the second top triangle (z = 10). The centre barycentric
-  coordinates (0.25, 0.25, 0.5) give the centre point (10, 18.75, 10). The patch (triangles reachable
+  coordinates (0.25, 0.25, 0.5) give the centre point (10, 12.5, 10). The patch (triangles reachable
   over shared edges through coplanar triangles) is the top face; the support disc of radius 5 mm
-  (x 5..15, y 13.75..23.75) lies inside the top face with a margin of at least 1.25 mm to every edge.
+  (x 5..15, y 7.5..17.5) lies inside the top face (x 0..40, y 0..25) with a margin of at least 5 mm to every edge.
+  Correction note: an earlier revision of this document gave the centre as (10, 18.75, 10) with a disc at y 13.75..23.75
+  and a margin of 1.25 mm. Those coordinates were a transcription error. Only the stated coordinates and margin are corrected;
+  the harness uses the analytic distance of each displaced point, not the centre, so the numerical results in this
+  document are unchanged.
   The displaced sample is `p + delta · n`, `n = (0, 0, 1)`.
 - **Gaussian profile (src/sim/defect_injection.cpp).** `phi(r) = (exp(-a) - exp(-b)) / (1 - exp(-b))`
   with `a = r² / (2 σ²)`, `b = R² / (2 σ²)`; `phi(0) = 1`, `phi(R) = 0` (shifted and renormalised
@@ -45,7 +49,7 @@ justification, not guaranteed outcomes.
   are removed. The face carrying the defect (face 3, top) is therefore observed. The nominal-facing
   area fraction is 1000 / 3300 = 0.30303.
 - **Analytic deviation of a displaced sample.** A point above the top face interior at height
-  `delta` (|delta| <= 0.5 mm, at least 1.25 mm from every edge) has its closest surface point
+  `delta` (|delta| <= 0.5 mm, at least 5 mm from every edge) has its closest surface point
   directly below it, so `|d| = |delta|` and the sign is the sign of `delta`. The harness does not rely
   on this: it evaluates the independent analytic box signed distance of the defected point
   (`sd`, positive outside) and uses that, with the existing documented numerical bound

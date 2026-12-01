@@ -377,7 +377,9 @@ set_tests_properties(inspection_tests PROPERTIES
 # receives none of it. Nothing in the inspection path links this library.
 add_library(scan_to_cad_deviation_validation STATIC
     src/validation/deviation_validation.cpp
-    src/validation/inspection_validation.cpp)
+    src/validation/inspection_validation.cpp
+    src/validation/scan_quality_metrics.cpp
+    src/validation/scan_quality_experiments.cpp)
 target_link_libraries(scan_to_cad_deviation_validation
     PUBLIC scan_to_cad_report scan_to_cad_deviation scan_to_cad_sim
            scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
@@ -393,9 +395,16 @@ target_link_libraries(inspection_validation PRIVATE scan_to_cad_deviation_valida
 target_compile_definitions(inspection_validation PRIVATE
     SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
 
+# Scan-quality experiment driver (supplied true alignment; validation only).
+add_executable(scan_quality_experiments apps/scan_quality_experiments.cpp)
+target_link_libraries(scan_quality_experiments PRIVATE scan_to_cad_deviation_validation)
+target_compile_definitions(scan_quality_experiments PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
+
 add_executable(deviation_validation_tests
     tests/validation/test_deviation_validation.cpp
-    tests/validation/test_inspection_validation.cpp)
+    tests/validation/test_inspection_validation.cpp
+    tests/validation/test_scan_quality_experiments.cpp)
 target_link_libraries(deviation_validation_tests PRIVATE
     scan_to_cad_deviation_validation GTest::gtest_main)
 target_compile_definitions(deviation_validation_tests PRIVATE
