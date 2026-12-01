@@ -410,13 +410,32 @@ target_link_libraries(registration_metrology_experiments PRIVATE scan_to_cad_dev
 target_compile_definitions(registration_metrology_experiments PRIVATE
     SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
 
+# Synthetic semiconductor-package inspection demonstration. The operational
+# inspection (package_demo_inspection.cpp) includes no simulator header; the
+# harness (package_demo_scenarios.cpp) owns the simulator and the ground truth.
+add_library(scan_to_cad_package_demo STATIC
+    src/validation/package_demo_inspection.cpp
+    src/validation/package_demo_scenarios.cpp)
+target_link_libraries(scan_to_cad_package_demo PUBLIC scan_to_cad_deviation_validation)
+
+add_executable(package_demo apps/package_demo.cpp)
+target_link_libraries(package_demo PRIVATE scan_to_cad_package_demo)
+target_compile_definitions(package_demo PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
+
+# Validation-only evaluation of the candidate registration acceptance policy
+# (stress tests, independent package runs, fixture regression, production-path check).
+add_executable(package_policy_evaluation apps/package_policy_evaluation.cpp)
+target_link_libraries(package_policy_evaluation PRIVATE scan_to_cad_package_demo)
+
 add_executable(deviation_validation_tests
     tests/validation/test_deviation_validation.cpp
     tests/validation/test_inspection_validation.cpp
     tests/validation/test_scan_quality_experiments.cpp
-    tests/validation/test_registration_metrology_experiments.cpp)
+    tests/validation/test_registration_metrology_experiments.cpp
+    tests/validation/test_package_demo.cpp)
 target_link_libraries(deviation_validation_tests PRIVATE
-    scan_to_cad_deviation_validation GTest::gtest_main)
+    scan_to_cad_package_demo scan_to_cad_deviation_validation GTest::gtest_main)
 target_compile_definitions(deviation_validation_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
     SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

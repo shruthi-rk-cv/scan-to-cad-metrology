@@ -1,0 +1,114 @@
+solid package_plcc_like_20x14x4_mm
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 4
+      vertex 20 0 4
+      vertex 20 10 4
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 4
+      vertex 20 10 4
+      vertex 16 14 4
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 4
+      vertex 16 14 4
+      vertex 0 14 4
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 0 0
+      vertex 20 10 0
+      vertex 20 0 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 0 0
+      vertex 16 14 0
+      vertex 20 10 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 0 0
+      vertex 0 14 0
+      vertex 16 14 0
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 0 0
+      vertex 20 0 0
+      vertex 20 0 4
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 0 0
+      vertex 20 0 4
+      vertex 0 0 4
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 20 0 0
+      vertex 20 10 0
+      vertex 20 10 4
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 20 0 0
+      vertex 20 10 4
+      vertex 20 0 4
+    endloop
+  endfacet
+  facet normal 0.70710678118654746 0.70710678118654746 0
+    outer loop
+      vertex 20 10 0
+      vertex 16 14 0
+      vertex 16 14 4
+    endloop
+  endfacet
+  facet normal 0.70710678118654746 0.70710678118654746 -0
+    outer loop
+      vertex 20 10 0
+      vertex 16 14 4
+      vertex 20 10 4
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 16 14 0
+      vertex 0 14 0
+      vertex 0 14 4
+    endloop
+  endfacet
+  facet normal 0 1 -0
+    outer loop
+      vertex 16 14 0
+      vertex 0 14 4
+      vertex 16 14 4
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 14 0
+      vertex 0 0 0
+      vertex 0 0 4
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 14 0
+      vertex 0 0 4
+      vertex 0 14 4
+    endloop
+  endfacet
+endsolid package_plcc_like_20x14x4_mm

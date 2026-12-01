@@ -1,0 +1,98 @@
+=== case A A_defect_free
+  [reproduction of the global stage]
+    outcome GlobalRegistrationFailed, accepted 0, message: ransac_global: geometric inlier RMSE exceeds the configured bound
+    downsampled scan 842 retained 842 (excluded unsupported 0), downsampled cad 556 retained 556 (FPFH descriptors = retained points)
+    one-way 842 mutual 104, backend fitness 1 rmse 0.618962183 inliers 842, ransac dist 1.8 eval dist 1.2
+    geometric evaluation fitness 0.998812352 rmse 0.617932097
+    backend transformation finite 1, rigid(from_homogeneous at 1e-12) 1
+  [pose of the backend (coarse) transformation vs ground truth]
+    coarse: rotation error 0.116708722 rad (6.6869172 deg), part displacement rms 0.788147253 max 1.36999842 mm (max/tol 13.6999842); bevel displacement rms 0.864705581 max 1.02002314 mm; bevel midpoint maps to (18.5544308,11.4216686,1.93651008), nearest candidate: identity (correct corner) at 0.803673864 mm
+  [coarse-stage metric (downsampled clouds, distance 1.2 mm, bound 0.6 mm)]
+    at the TRUE pose: fitness 1 rmse 0.48026884 mm (accepted 842/842)
+    at the backend pose: fitness 0.998812352 rmse 0.617932097 mm (accepted 841/842)
+    downsampled CAD points: rms offset from the true CAD surface 0.0439618331 mm, max 0.184600642 mm (n=556)
+    downsampled scan points (at the true pose): rms offset from the true CAD surface 0.0463978822 mm, max 0.382410736 mm (n=842)
+  [counterfactual trimmed ICP from the backend transformation (rejected coarse result)]
+    status 1, ICP outcome 0 (0=Success; see IcpOutcome), message: 
+    iterations 114, initial fitness 1 rmse 0.379275835
+    ICP iterations (completed) 114, final fitness 1 rmse 0.0849628181; independent final assessment fitness 1 rmse 0.0849628181 (gates: fitness >= 0.5, rmse <= 0.8) would accept: 1
+    ICP result: rotation error 0.000113021018 rad (0.00647562734 deg), part displacement rms 0.0034022137 max 0.00401986829 mm (max/tol 0.0401986829); bevel displacement rms 0.00357337272 max 0.00379963868 mm; bevel midpoint maps to (18.0034896,12.000062,1.99929992), nearest candidate: identity (correct corner) at 0.00355963332 mm
+=== case B B_shallow_dent
+  [reproduction of the global stage]
+    outcome Success, accepted 1, message: 
+    downsampled scan 842 retained 842 (excluded unsupported 0), downsampled cad 556 retained 556 (FPFH descriptors = retained points)
+    one-way 842 mutual 103, backend fitness 1 rmse 0.55622077 inliers 842, ransac dist 1.8 eval dist 1.2
+    geometric evaluation fitness 1 rmse 0.55622077
+    backend transformation finite 1, rigid(from_homogeneous at 1e-12) 1
+  [pose of the backend (coarse) transformation vs ground truth]
+    coarse: rotation error 0.0458633398 rad (2.6277758 deg), part displacement rms 0.589942387 max 0.897806857 mm (max/tol 8.97806857); bevel displacement rms 0.762187564 max 0.853577553 mm; bevel midpoint maps to (18.2119027,11.2860897,1.88358147), nearest candidate: identity (correct corner) at 0.753739966 mm
+  [coarse-stage metric (downsampled clouds, distance 1.2 mm, bound 0.6 mm)]
+    at the TRUE pose: fitness 1 rmse 0.480300779 mm (accepted 842/842)
+    at the backend pose: fitness 1 rmse 0.55622077 mm (accepted 842/842)
+    downsampled CAD points: rms offset from the true CAD surface 0.0439618331 mm, max 0.184600642 mm (n=556)
+    downsampled scan points (at the true pose): rms offset from the true CAD surface 0.0464374633 mm, max 0.382410736 mm (n=842)
+  [counterfactual trimmed ICP from the backend transformation (control: the accepted coarse result)]
+    status 1, ICP outcome 0 (0=Success; see IcpOutcome), message: 
+    iterations 86, initial fitness 1 rmse 0.279027477
+    ICP iterations (completed) 86, final fitness 1 rmse 0.0849819327; independent final assessment fitness 1 rmse 0.0849819327 (gates: fitness >= 0.5, rmse <= 0.8) would accept: 1
+    ICP result: rotation error 0.000174584786 rad (0.0100029714 deg), part displacement rms 0.00346990059 max 0.00480328317 mm (max/tol 0.0480328317); bevel displacement rms 0.00405223087 max 0.00443007349 mm; bevel midpoint maps to (18.0038664,11.9990647,1.99937691), nearest candidate: identity (correct corner) at 0.0040264048 mm
+    control: difference to the original accepted estimate: rotation 7.80625564e-18 rad
+=== case C C_deep_dent
+  [reproduction of the global stage]
+    outcome Success, accepted 1, message: 
+    downsampled scan 842 retained 842 (excluded unsupported 0), downsampled cad 556 retained 556 (FPFH descriptors = retained points)
+    one-way 842 mutual 101, backend fitness 1 rmse 0.510026003 inliers 842, ransac dist 1.8 eval dist 1.2
+    geometric evaluation fitness 1 rmse 0.510026003
+    backend transformation finite 1, rigid(from_homogeneous at 1e-12) 1
+  [pose of the backend (coarse) transformation vs ground truth]
+    coarse: rotation error 0.0386080414 rad (2.21207783 deg), part displacement rms 0.426562636 max 0.736078975 mm (max/tol 7.36078975); bevel displacement rms 0.659052779 max 0.725037316 mm; bevel midpoint maps to (18.2145314,11.3912575,2.09135409), nearest candidate: identity (correct corner) at 0.651871675 mm
+  [coarse-stage metric (downsampled clouds, distance 1.2 mm, bound 0.6 mm)]
+    at the TRUE pose: fitness 1 rmse 0.480235363 mm (accepted 842/842)
+    at the backend pose: fitness 1 rmse 0.510026003 mm (accepted 842/842)
+    downsampled CAD points: rms offset from the true CAD surface 0.0439618331 mm, max 0.184600642 mm (n=556)
+    downsampled scan points (at the true pose): rms offset from the true CAD surface 0.0473977184 mm, max 0.382410736 mm (n=842)
+  [counterfactual trimmed ICP from the backend transformation (control: the accepted coarse result)]
+    status 1, ICP outcome 0 (0=Success; see IcpOutcome), message: 
+    iterations 87, initial fitness 1 rmse 0.187256895
+    ICP iterations (completed) 87, final fitness 1 rmse 0.0854696006; independent final assessment fitness 1 rmse 0.0854696006 (gates: fitness >= 0.5, rmse <= 0.8) would accept: 1
+    ICP result: rotation error 0.000171583015 rad (0.0098309826 deg), part displacement rms 0.0037746633 max 0.00493195243 mm (max/tol 0.0493195243); bevel displacement rms 0.00388926794 max 0.00425210299 mm; bevel midpoint maps to (18.0038218,11.9996767,1.99957806), nearest candidate: identity (correct corner) at 0.00385858189 mm
+    control: difference to the original accepted estimate: rotation 3.46944695e-18 rad
+=== case D D_raised_bump
+  [reproduction of the global stage]
+    outcome GlobalRegistrationFailed, accepted 0, message: ransac_global: geometric inlier RMSE exceeds the configured bound
+    downsampled scan 842 retained 842 (excluded unsupported 0), downsampled cad 556 retained 556 (FPFH descriptors = retained points)
+    one-way 842 mutual 101, backend fitness 1 rmse 0.643348173 inliers 842, ransac dist 1.8 eval dist 1.2
+    geometric evaluation fitness 1 rmse 0.643348173
+    backend transformation finite 1, rigid(from_homogeneous at 1e-12) 1
+  [pose of the backend (coarse) transformation vs ground truth]
+    coarse: rotation error 0.041687039 rad (2.38849139 deg), part displacement rms 0.840967927 max 1.01714889 mm (max/tol 10.1714889); bevel displacement rms 0.845941939 max 0.874395584 mm; bevel midpoint maps to (18.4435239,11.2900647,1.90467204), nearest candidate: identity (correct corner) at 0.842501617 mm
+  [coarse-stage metric (downsampled clouds, distance 1.2 mm, bound 0.6 mm)]
+    at the TRUE pose: fitness 1 rmse 0.480653752 mm (accepted 842/842)
+    at the backend pose: fitness 1 rmse 0.643348173 mm (accepted 842/842)
+    downsampled CAD points: rms offset from the true CAD surface 0.0439618331 mm, max 0.184600642 mm (n=556)
+    downsampled scan points (at the true pose): rms offset from the true CAD surface 0.0473917457 mm, max 0.382410736 mm (n=842)
+  [counterfactual trimmed ICP from the backend transformation (rejected coarse result)]
+    status 1, ICP outcome 0 (0=Success; see IcpOutcome), message: 
+    iterations 90, initial fitness 1 rmse 0.413740095
+    ICP iterations (completed) 90, final fitness 1 rmse 0.0854832171; independent final assessment fitness 1 rmse 0.0854832171 (gates: fitness >= 0.5, rmse <= 0.8) would accept: 1
+    ICP result: rotation error 0.000121569615 rad (0.00696542588 deg), part displacement rms 0.00352410322 max 0.00409924288 mm (max/tol 0.0409924288); bevel displacement rms 0.00387401832 max 0.00407548779 mm; bevel midpoint maps to (18.0037941,11.999386,1.99965498), nearest candidate: identity (correct corner) at 0.00385893473 mm
+=== case G G_face_wide_recess
+  [reproduction of the global stage]
+    outcome GlobalRegistrationFailed, accepted 0, message: ransac_global: geometric inlier RMSE exceeds the configured bound
+    downsampled scan 835 retained 835 (excluded unsupported 0), downsampled cad 556 retained 556 (FPFH descriptors = retained points)
+    one-way 835 mutual 107, backend fitness 1 rmse 0.637113562 inliers 835, ransac dist 1.8 eval dist 1.2
+    geometric evaluation fitness 0.998802395 rmse 0.635940972
+    backend transformation finite 1, rigid(from_homogeneous at 1e-12) 1
+  [pose of the backend (coarse) transformation vs ground truth]
+    coarse: rotation error 0.0625162182 rad (3.58191545 deg), part displacement rms 0.633068094 max 1.17396238 mm (max/tol 11.7396238); bevel displacement rms 0.5174941 max 0.66459236 mm; bevel midpoint maps to (18.0547964,12.0004876,2.4794391), nearest candidate: identity (correct corner) at 0.482560595 mm
+  [coarse-stage metric (downsampled clouds, distance 1.2 mm, bound 0.6 mm)]
+    at the TRUE pose: fitness 1 rmse 0.490209047 mm (accepted 835/835)
+    at the backend pose: fitness 0.998802395 rmse 0.635940972 mm (accepted 834/835)
+    downsampled CAD points: rms offset from the true CAD surface 0.0439618331 mm, max 0.184600642 mm (n=556)
+    downsampled scan points (at the true pose): rms offset from the true CAD surface 0.124958896 mm, max 0.405746351 mm (n=835)
+  [counterfactual trimmed ICP from the backend transformation (rejected coarse result)]
+    status 1, ICP outcome 0 (0=Success; see IcpOutcome), message: 
+    iterations 76, initial fitness 1 rmse 0.40807286
+    ICP iterations (completed) 76, final fitness 1 rmse 0.117831392; independent final assessment fitness 1 rmse 0.117831392 (gates: fitness >= 0.5, rmse <= 0.8) would accept: 1
+    ICP result: rotation error 0.000705936574 rad (0.0404471863 deg), part displacement rms 0.0984599501 max 0.10389529 mm (max/tol 1.0389529); bevel displacement rms 0.103630035 max 0.103905649 mm; bevel midpoint maps to (17.9987634,12.0041196,2.10353011), nearest candidate: identity (correct corner) at 0.103619421 mm
+elapsed s 238.10493

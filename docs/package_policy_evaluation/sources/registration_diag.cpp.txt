@@ -1,0 +1,141 @@
+// TEMPORARY validation-only diagnostic of the rejected coarse registrations
+// (not part of the repository). Uses the exact package_demo configuration.
+#include <chrono>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <Eigen/Geometry>
+#include "adapters/nearest_neighbor_index.hpp"
+#include "cad/surface_sampling.hpp"
+#include "deviation/point_to_mesh_deviation.hpp"
+#include "registration/correspondences.hpp"
+#include "registration/icp_trimmed.hpp"
+#include "registration/preprocessing.hpp"
+#include "validation/package_demo.hpp"
+#include "validation/validation_helpers.hpp"
+
+using namespace scan_to_cad;
+using namespace scan_to_cad::validation;
+namespace pd = scan_to_cad::validation::package_demo;
+using Eigen::Vector3d;
+
+struct Ev { std::size_t n = 0, acc = 0; double fit = 0, rmse = 0; };
+static Ev eval(const PointCloud& src, const NearestNeighborIndex& idx, const RigidTransform& T,
+               double dist) {
+    std::vector<Vector3d> v;
+    for (std::size_t i = 0; i < src.size(); ++i) v.push_back(T.apply(src.point_mm(i)));
+    PointCloud moved; (void)PointCloud::from_points(std::move(v), moved);
+    registration::CorrespondenceParameters cp; cp.max_distance_mm = dist; cp.min_correspondences = 3;
+    registration::CorrespondenceSet set; registration::CorrespondenceDiagnostics cd;
+    (void)registration::build_correspondences(moved, idx, cp, set, cd);
+    Ev e; e.n = cd.source_count; e.acc = cd.accepted_count;
+    e.fit = e.n ? double(e.acc) / e.n : 0; e.rmse = cd.rmse_mm().value_or(0.0);
+    return e;
+}
+static NearestNeighborIndex make_index(const PointCloud& c) {
+    NearestNeighborIndex idx; NearestNeighborOutcome o = NearestNeighborOutcome::InvalidInput;
+    (void)NearestNeighborIndex::build(c, idx, o); return idx;
+}
+static void surface_offset(const ExperimentContext& cad, const PointCloud& c, const RigidTransform& T,
+                           const char* label) {
+    UnsignedDeviationResult u; DeviationOutcome o = DeviationOutcome::InvalidInput;
+    (void)compute_unsigned_deviation(c, T, cad.mesh, cad.index, u, o);
+    double s2 = 0, mx = 0; std::size_t n = 0;
+    for (const auto& p : u.points) if (p.measurement) { double d = p.measurement->distance_mm; s2 += d*d; mx = std::max(mx, d); ++n; }
+    std::cout << "    " << label << ": rms offset from the true CAD surface " << std::sqrt(s2 / n)
+              << " mm, max " << mx << " mm (n=" << n << ")\n";
+}
+
+int main() {
+    std::cout << std::setprecision(9);
+    auto t0 = std::chrono::steady_clock::now();
+    ExperimentContext cad;
+    if (!cad.build("data/fixtures/package_plcc_like_20x14x4.stl").is_ok()) return 1;
+    const Vector3d mid(18, 12, 2);
+    const Eigen::Matrix3d syms[3] = {Vector3d(1,-1,-1).asDiagonal(), Vector3d(-1,1,-1).asDiagonal(), Vector3d(-1,-1,1).asDiagonal()};
+    const Vector3d c0(10, 7, 2);
+    const char* symname[3] = {"Rx180", "Ry180", "Rz180"};
+    for (const pd::ScenarioSpec& spec : pd::package_scenarios()) {
+        if (std::string("ABCDG").find(spec.id) == std::string::npos) continue;
+        PointCloud scan; pd::ScenarioTruth truth;
+        if (!pd::generate_scenario_scan(cad.mesh, spec, scan, truth).is_ok()) return 1;
+        SurfaceSamples samples; (void)sample_surface(cad.mesh, pd::kSampleCount, pd::kCadSeed, samples);
+        const PointCloud& cadc = samples.points;
+        double scale = 0;
+        for (std::size_t i = 0; i < scan.size(); ++i) scale = std::max(scale, scan.point_mm(i).cwiseAbs().maxCoeff());
+        for (std::size_t i = 0; i < cadc.size(); ++i) scale = std::max(scale, cadc.point_mm(i).cwiseAbs().maxCoeff());
+        const auto params = pd::make_package_registration_parameters(pd::kRansacSeed, scale);
+        registration::AutoRegistrationResult reg; registration::AutoRegistrationDiagnostics d;
+        const Status rs = registration::run_auto_registration(scan, cadc, params, reg, d);
+        const bool accepted = rs.is_ok() && d.outcome == registration::AutoRegistrationOutcome::Success;
+        const RigidTransform& Tt = truth.T_scan_to_cad_true;
+        std::cout << "=== case " << spec.id << " " << spec.name << "\n  [reproduction of the global stage]\n";
+        std::cout << "    outcome " << registration::auto_registration_outcome_name(d.outcome) << ", accepted " << accepted
+                  << ", message: " << d.message << "\n";
+        std::cout << "    downsampled scan " << d.scan_preprocessing.downsampled_point_count << " retained " << d.scan_preprocessing.retained_point_count
+                  << " (excluded unsupported " << d.scan_preprocessing.excluded_unsupported_count << "), downsampled cad " << d.cad_preprocessing.downsampled_point_count
+                  << " retained " << d.cad_preprocessing.retained_point_count << " (FPFH descriptors = retained points)\n";
+        std::cout << "    one-way " << d.global.one_way_count << " mutual " << d.global.mutual_count << ", backend fitness "
+                  << d.global.backend_fitness << " rmse " << d.global.backend_inlier_rmse_mm << " inliers " << d.global.backend_inlier_count
+                  << ", ransac dist " << d.global.ransac_distance_mm << " eval dist " << d.global.evaluation_distance_mm << "\n";
+        if (d.global.evaluation) std::cout << "    geometric evaluation fitness " << d.global.evaluation->fitness << " rmse " << d.global.evaluation->inlier_rmse_mm << "\n";
+        RigidTransform Tb;
+        const Status ts = RigidTransform::from_homogeneous(d.global.backend_transformation, params.global.kabsch.rotation_tolerance, Tb);
+        std::cout << "    backend transformation finite " << d.global.backend_transformation.allFinite() << ", rigid(from_homogeneous at "
+                  << params.global.kabsch.rotation_tolerance << ") " << ts.is_ok() << "\n";
+        if (!ts.is_ok()) continue;
+        // Nominal points in the scan frame.
+        const RigidTransform Tinv = Tt.inverse();
+        std::vector<Vector3d> pts;
+        for (std::size_t i = 0; i < cadc.size(); ++i) pts.push_back(Tinv.apply(cadc.point_mm(i)));
+        std::vector<Vector3d> bev;
+        for (double z : {0.0, 4.0}) { bev.push_back(Tinv.apply(Vector3d(20,10,z))); bev.push_back(Tinv.apply(Vector3d(16,14,z))); }
+        bev.push_back(Tinv.apply(mid));
+        auto pose = [&](const char* label, const RigidTransform& T) {
+            const Displacement dp = displacement(T, Tt, pts), db = displacement(T, Tt, bev);
+            const Vector3d m = T.apply(Tinv.apply(mid));
+            std::string nearest = "identity (correct corner)"; double best = (m - mid).norm();
+            double dd[3];
+            for (int k = 0; k < 3; ++k) { dd[k] = (m - (syms[k] * (mid - c0) + c0)).norm(); if (dd[k] < best) { best = dd[k]; nearest = std::string("image under ") + symname[k] + " (WRONG corner)"; } }
+            std::cout << "    " << label << ": rotation error " << rotation_error_rad(T, Tt) << " rad (" << rotation_error_rad(T, Tt) * 180 / M_PI
+                      << " deg), part displacement rms " << dp.rms_mm << " max " << dp.max_mm << " mm (max/tol " << dp.max_mm / pd::kToleranceMm
+                      << "); bevel displacement rms " << db.rms_mm << " max " << db.max_mm << " mm; bevel midpoint maps to ("
+                      << m.x() << "," << m.y() << "," << m.z() << "), nearest candidate: " << nearest << " at " << best << " mm\n";
+        };
+        std::cout << "  [pose of the backend (coarse) transformation vs ground truth]\n";
+        pose("coarse", Tb);
+        // Coarse-metric floor: evaluate the same coarse metric at the TRUE pose on the downsampled clouds.
+        registration::RegistrationCloud sreg, creg; registration::PreprocessingDiagnostics sd, cd2;
+        (void)registration::prepare_registration_cloud(scan, params.preprocessing, sreg, sd);
+        registration::PreprocessingParameters cp = params.preprocessing; cp.max_unsupported_exclusion_fraction = std::nullopt;
+        (void)registration::prepare_registration_cloud(cadc, cp, creg, cd2);
+        const NearestNeighborIndex cidx = make_index(creg.points_mm);
+        const Ev et = eval(sreg.points_mm, cidx, Tt, d.global.evaluation_distance_mm), eb = eval(sreg.points_mm, cidx, Tb, d.global.evaluation_distance_mm);
+        std::cout << "  [coarse-stage metric (downsampled clouds, distance " << d.global.evaluation_distance_mm << " mm, bound " << params.global.max_inlier_rmse_mm << " mm)]\n";
+        std::cout << "    at the TRUE pose: fitness " << et.fit << " rmse " << et.rmse << " mm (accepted " << et.acc << "/" << et.n << ")\n";
+        std::cout << "    at the backend pose: fitness " << eb.fit << " rmse " << eb.rmse << " mm (accepted " << eb.acc << "/" << eb.n << ")\n";
+        surface_offset(cad, creg.points_mm, RigidTransform(), "downsampled CAD points");
+        surface_offset(cad, sreg.points_mm, Tt, "downsampled scan points (at the true pose)");
+        // Diagnostic counterfactual ICP from the backend transformation (existing trimmed ICP, unchanged parameters).
+        registration::TrimmedIcpParameters tp{params.icp, params.trimmed->retained_fraction, params.trimmed->min_retained_correspondences};
+        registration::IcpResult ir; registration::TrimmedIcpDiagnostics td;
+        const Status is = registration::run_icp_trimmed_point_to_point(scan, cadc, Tb, tp, ir, td);
+        std::cout << "  [counterfactual trimmed ICP from the backend transformation" << (accepted ? " (control: the accepted coarse result)" : " (rejected coarse result)") << "]\n";
+        std::cout << "    status " << is.is_ok() << ", ICP outcome " << static_cast<int>(td.icp.outcome) << " (0=Success; see IcpOutcome), message: " << is.message() << "\n";
+        std::cout << "    iterations " << td.icp.iterations.size();
+        if (td.icp.initial_evaluation) std::cout << ", initial fitness " << td.icp.initial_evaluation->fitness.value_or(-1) << " rmse " << td.icp.initial_evaluation->inlier_rmse_mm.value_or(-1);
+        std::cout << "\n";
+        if (is.is_ok() && td.icp.outcome == registration::IcpOutcome::Success) {
+            const registration::IcpEvaluation& fe = ir.final_evaluation;
+            const NearestNeighborIndex fidx = make_index(cadc);
+            const Ev ef = eval(scan, fidx, ir.T_scan_to_cad_est, params.icp.correspondence.max_distance_mm);
+            const bool gate = ef.fit >= params.icp.min_fitness && ef.rmse <= params.icp.max_inlier_rmse_mm;
+            std::cout << "    ICP iterations (completed) " << ir.iteration_count << ", final fitness " << fe.fitness.value_or(-1) << " rmse " << fe.inlier_rmse_mm.value_or(-1)
+                      << "; independent final assessment fitness " << ef.fit << " rmse " << ef.rmse << " (gates: fitness >= " << params.icp.min_fitness << ", rmse <= "
+                      << params.icp.max_inlier_rmse_mm << ") would accept: " << gate << "\n";
+            pose("ICP result", ir.T_scan_to_cad_est);
+            if (accepted) std::cout << "    control: difference to the original accepted estimate: rotation " << rotation_error_rad(ir.T_scan_to_cad_est, reg.T_scan_to_cad_est) << " rad\n";
+        }
+    }
+    std::cout << "elapsed s " << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << "\n";
+}

@@ -1,0 +1,42 @@
+// TEMPORARY: evaluation-only (no ICP) of the existing gates' metrics at the three symmetry-image
+// (wrong-corner) poses of the true pose, case A scan.
+#include <iostream>
+#include <iomanip>
+#include <Eigen/Geometry>
+#include "adapters/nearest_neighbor_index.hpp"
+#include "cad/surface_sampling.hpp"
+#include "registration/correspondences.hpp"
+#include "registration/preprocessing.hpp"
+#include "validation/package_demo.hpp"
+using namespace scan_to_cad; using namespace scan_to_cad::validation; namespace pd = scan_to_cad::validation::package_demo;
+using Eigen::Vector3d;
+static void ev(const char* l, const PointCloud& s, const PointCloud& t, const RigidTransform& T, double dist) {
+    NearestNeighborIndex idx; NearestNeighborOutcome o; (void)NearestNeighborIndex::build(t, idx, o);
+    std::vector<Vector3d> v; for (std::size_t i = 0; i < s.size(); ++i) v.push_back(T.apply(s.point_mm(i)));
+    PointCloud m; (void)PointCloud::from_points(std::move(v), m);
+    registration::CorrespondenceParameters cp; cp.max_distance_mm = dist; cp.min_correspondences = 3;
+    registration::CorrespondenceSet set; registration::CorrespondenceDiagnostics cd;
+    (void)registration::build_correspondences(m, idx, cp, set, cd);
+    std::cout << "  " << l << ": dist " << dist << " fitness " << double(cd.accepted_count) / cd.source_count << " rmse " << cd.rmse_mm().value_or(-1) << "\n";
+}
+int main() {
+    std::cout << std::setprecision(6);
+    ExperimentContext cad; (void)cad.build("data/fixtures/package_plcc_like_20x14x4.stl");
+    PointCloud scan; pd::ScenarioTruth truth; (void)pd::generate_scenario_scan(cad.mesh, pd::package_scenarios()[0], scan, truth);
+    SurfaceSamples sm; (void)sample_surface(cad.mesh, pd::kSampleCount, pd::kCadSeed, sm);
+    const auto params = pd::make_package_registration_parameters(pd::kRansacSeed, 20.0);
+    registration::RegistrationCloud sr, cr; registration::PreprocessingDiagnostics d1, d2;
+    (void)registration::prepare_registration_cloud(scan, params.preprocessing, sr, d1);
+    auto cp = params.preprocessing; cp.max_unsupported_exclusion_fraction = std::nullopt;
+    (void)registration::prepare_registration_cloud(sm.points, cp, cr, d2);
+    const Eigen::Matrix3d S[3] = {Vector3d(1,-1,-1).asDiagonal(), Vector3d(-1,1,-1).asDiagonal(), Vector3d(-1,-1,1).asDiagonal()};
+    const char* nm[4] = {"true pose", "Rx180 image", "Ry180 image", "Rz180 image"};
+    const Vector3d c(10, 7, 2);
+    for (int k = 0; k < 4; ++k) {
+        RigidTransform T = truth.T_scan_to_cad_true;
+        if (k > 0) { RigidTransform Sym; (void)RigidTransform::from_rotation_translation(S[k-1], c - S[k-1] * c, 1e-12, Sym); T = Sym.compose(T); }
+        std::cout << nm[k] << "\n";
+        ev("coarse metric (downsampled, 1.2 mm; bound rmse 0.6)", sr.points_mm, cr.points_mm, T, 1.2);
+        ev("final metric (full clouds, 2.4 mm; gates fitness>=0.5, rmse<=0.8)", scan, sm.points, T, 2.4);
+    }
+}
