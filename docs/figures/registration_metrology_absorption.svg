@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">ICP defect absorption</title><desc id="d">Defect-induced pose bias, defect peak attenuation and unaffected-surface deviation</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="22.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">ICP started at the true alignment (experimental initialization): defect absorption</text>
+<line x1="60.0" y1="290.0" x2="310.0" y2="290.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="294.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0</text>
+<line x1="60.0" y1="213.3" x2="310.0" y2="213.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="217.3" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.1</text>
+<line x1="60.0" y1="136.7" x2="310.0" y2="136.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="140.7" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.2</text>
+<line x1="60.0" y1="60.0" x2="310.0" y2="60.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="54.0" y="64.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.3</text>
+<line x1="60.0" y1="290.0" x2="310.0" y2="290.0" stroke="#666666" stroke-width="1"/>
+<line x1="60.0" y1="60.0" x2="60.0" y2="290.0" stroke="#666666" stroke-width="1"/>
+<text x="185.0" y="322.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal"></text>
+<text x="20.0" y="52.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">max displacement vs control (mm)</text>
+<text x="80.8" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">C0</text>
+<text x="122.5" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Lp</text>
+<circle cx="116.2" cy="289.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 1: 0.0010</title></circle>
+<circle cx="116.2" cy="288.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 2: 0.0023</title></circle>
+<circle cx="116.2" cy="288.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 3: 0.0026</title></circle>
+<circle cx="116.2" cy="288.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 4: 0.0022</title></circle>
+<circle cx="116.2" cy="289.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 5: 0.0008</title></circle>
+<circle cx="128.8" cy="279.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 1: 0.0141</title></circle>
+<circle cx="128.8" cy="281.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 2: 0.0116</title></circle>
+<circle cx="128.8" cy="281.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 3: 0.0114</title></circle>
+<circle cx="128.8" cy="278.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 4: 0.0152</title></circle>
+<circle cx="128.8" cy="281.5" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 5: 0.0111</title></circle>
+<text x="164.2" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Lb</text>
+<circle cx="157.9" cy="288.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 1: 0.0015</title></circle>
+<circle cx="157.9" cy="286.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 2: 0.0045</title></circle>
+<circle cx="157.9" cy="288.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 3: 0.0014</title></circle>
+<circle cx="157.9" cy="288.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 4: 0.0015</title></circle>
+<circle cx="157.9" cy="287.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 5: 0.0039</title></circle>
+<circle cx="170.4" cy="287.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 1: 0.0031</title></circle>
+<circle cx="170.4" cy="287.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 2: 0.0037</title></circle>
+<circle cx="170.4" cy="286.9" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 3: 0.0041</title></circle>
+<circle cx="170.4" cy="286.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 4: 0.0049</title></circle>
+<circle cx="170.4" cy="286.7" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 5: 0.0043</title></circle>
+<text x="205.8" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Wd</text>
+<circle cx="199.6" cy="272.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 1: 0.0233</title></circle>
+<circle cx="199.6" cy="269.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 2: 0.0267</title></circle>
+<circle cx="199.6" cy="269.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 3: 0.0267</title></circle>
+<circle cx="199.6" cy="267.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 4: 0.0294</title></circle>
+<circle cx="199.6" cy="269.6" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 5: 0.0266</title></circle>
+<circle cx="212.1" cy="257.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 1: 0.0430</title></circle>
+<circle cx="212.1" cy="255.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 2: 0.0453</title></circle>
+<circle cx="212.1" cy="256.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 3: 0.0441</title></circle>
+<circle cx="212.1" cy="255.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 4: 0.0454</title></circle>
+<circle cx="212.1" cy="258.9" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 5: 0.0406</title></circle>
+<text x="247.5" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Wb</text>
+<circle cx="241.2" cy="272.6" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 1: 0.0228</title></circle>
+<circle cx="241.2" cy="266.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 2: 0.0301</title></circle>
+<circle cx="241.2" cy="266.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 3: 0.0309</title></circle>
+<circle cx="241.2" cy="268.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 4: 0.0275</title></circle>
+<circle cx="241.2" cy="268.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 5: 0.0280</title></circle>
+<circle cx="253.8" cy="255.9" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 1: 0.0444</title></circle>
+<circle cx="253.8" cy="252.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 2: 0.0488</title></circle>
+<circle cx="253.8" cy="258.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 3: 0.0417</title></circle>
+<circle cx="253.8" cy="252.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 4: 0.0490</title></circle>
+<circle cx="253.8" cy="254.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 5: 0.0459</title></circle>
+<text x="289.2" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">F</text>
+<circle cx="282.9" cy="98.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 1: 0.2500</title></circle>
+<circle cx="282.9" cy="97.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 2: 0.2507</title></circle>
+<circle cx="282.9" cy="73.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 3: 0.2824</title></circle>
+<circle cx="282.9" cy="94.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 4: 0.2553</title></circle>
+<circle cx="282.9" cy="88.6" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 5: 0.2627</title></circle>
+<circle cx="295.4" cy="97.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 1: 0.2513</title></circle>
+<circle cx="295.4" cy="97.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 2: 0.2517</title></circle>
+<circle cx="295.4" cy="87.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 3: 0.2647</title></circle>
+<circle cx="295.4" cy="91.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 4: 0.2595</title></circle>
+<circle cx="295.4" cy="99.7" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 5: 0.2482</title></circle>
+<line x1="350.0" y1="257.1" x2="600.0" y2="257.1" stroke="#e3e3e3" stroke-width="1"/>
+<text x="344.0" y="261.1" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0</text>
+<line x1="350.0" y1="191.4" x2="600.0" y2="191.4" stroke="#e3e3e3" stroke-width="1"/>
+<text x="344.0" y="195.4" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.2</text>
+<line x1="350.0" y1="125.7" x2="600.0" y2="125.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="344.0" y="129.7" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.4</text>
+<line x1="350.0" y1="60.0" x2="600.0" y2="60.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="344.0" y="64.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.6</text>
+<line x1="350.0" y1="290.0" x2="600.0" y2="290.0" stroke="#666666" stroke-width="1"/>
+<line x1="350.0" y1="60.0" x2="350.0" y2="290.0" stroke="#666666" stroke-width="1"/>
+<text x="475.0" y="322.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal"></text>
+<text x="310.0" y="52.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">attenuation of the defect peak</text>
+<text x="370.8" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">C0</text>
+<text x="412.5" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Lp</text>
+<circle cx="406.2" cy="258.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 1: -0.0033</title></circle>
+<circle cx="406.2" cy="258.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 2: -0.0054</title></circle>
+<circle cx="406.2" cy="256.7" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 3: 0.0012</title></circle>
+<circle cx="406.2" cy="255.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 4: 0.0037</title></circle>
+<circle cx="406.2" cy="257.1" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 5: 0.0003</title></circle>
+<circle cx="418.8" cy="252.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 1: 0.0144</title></circle>
+<circle cx="418.8" cy="253.7" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 2: 0.0106</title></circle>
+<circle cx="418.8" cy="252.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 3: 0.0138</title></circle>
+<circle cx="418.8" cy="250.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 4: 0.0215</title></circle>
+<circle cx="418.8" cy="252.5" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 5: 0.0141</title></circle>
+<text x="454.2" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Lb</text>
+<circle cx="447.9" cy="256.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 1: 0.0034</title></circle>
+<circle cx="447.9" cy="254.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 2: 0.0085</title></circle>
+<circle cx="447.9" cy="257.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 3: -0.0008</title></circle>
+<circle cx="447.9" cy="258.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 4: -0.0032</title></circle>
+<circle cx="447.9" cy="256.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 5: 0.0021</title></circle>
+<circle cx="460.4" cy="255.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 1: 0.0056</title></circle>
+<circle cx="460.4" cy="254.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 2: 0.0085</title></circle>
+<circle cx="460.4" cy="256.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 3: 0.0033</title></circle>
+<circle cx="460.4" cy="257.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 4: -0.0008</title></circle>
+<circle cx="460.4" cy="255.5" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 5: 0.0050</title></circle>
+<text x="495.8" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Wd</text>
+<circle cx="489.6" cy="247.1" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 1: 0.0306</title></circle>
+<circle cx="489.6" cy="247.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 2: 0.0304</title></circle>
+<circle cx="489.6" cy="244.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 3: 0.0389</title></circle>
+<circle cx="489.6" cy="242.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 4: 0.0449</title></circle>
+<circle cx="489.6" cy="244.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 5: 0.0376</title></circle>
+<circle cx="502.1" cy="238.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 1: 0.0581</title></circle>
+<circle cx="502.1" cy="238.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 2: 0.0570</title></circle>
+<circle cx="502.1" cy="237.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 3: 0.0614</title></circle>
+<circle cx="502.1" cy="235.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 4: 0.0657</title></circle>
+<circle cx="502.1" cy="238.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 5: 0.0564</title></circle>
+<text x="537.5" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Wb</text>
+<circle cx="531.2" cy="246.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 1: 0.0333</title></circle>
+<circle cx="531.2" cy="243.7" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 2: 0.0411</title></circle>
+<circle cx="531.2" cy="245.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 3: 0.0360</title></circle>
+<circle cx="531.2" cy="246.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 4: 0.0314</title></circle>
+<circle cx="531.2" cy="245.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 5: 0.0355</title></circle>
+<circle cx="543.8" cy="236.9" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 1: 0.0615</title></circle>
+<circle cx="543.8" cy="234.5" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 2: 0.0688</title></circle>
+<circle cx="543.8" cy="239.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 3: 0.0542</title></circle>
+<circle cx="543.8" cy="238.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 4: 0.0563</title></circle>
+<circle cx="543.8" cy="237.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 5: 0.0613</title></circle>
+<text x="579.2" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">F</text>
+<circle cx="572.9" cy="106.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 1: 0.4584</title></circle>
+<circle cx="572.9" cy="108.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 2: 0.4515</title></circle>
+<circle cx="572.9" cy="115.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 3: 0.4311</title></circle>
+<circle cx="572.9" cy="98.1" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 4: 0.4839</title></circle>
+<circle cx="572.9" cy="101.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 5: 0.4744</title></circle>
+<circle cx="585.4" cy="102.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 1: 0.4715</title></circle>
+<circle cx="585.4" cy="102.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 2: 0.4717</title></circle>
+<circle cx="585.4" cy="103.9" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 3: 0.4664</title></circle>
+<circle cx="585.4" cy="95.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 4: 0.4918</title></circle>
+<circle cx="585.4" cy="96.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 5: 0.4878</title></circle>
+<line x1="350.0" y1="257.1" x2="600.0" y2="257.1" stroke="#666666" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="640.0" y1="290.0" x2="890.0" y2="290.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="634.0" y="294.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0</text>
+<line x1="640.0" y1="213.3" x2="890.0" y2="213.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="634.0" y="217.3" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.1</text>
+<line x1="640.0" y1="136.7" x2="890.0" y2="136.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="634.0" y="140.7" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.2</text>
+<line x1="640.0" y1="98.3" x2="890.0" y2="98.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="634.0" y="102.3" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.25</text>
+<line x1="640.0" y1="60.0" x2="890.0" y2="60.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="634.0" y="64.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0.3</text>
+<line x1="640.0" y1="290.0" x2="890.0" y2="290.0" stroke="#666666" stroke-width="1"/>
+<line x1="640.0" y1="60.0" x2="640.0" y2="290.0" stroke="#666666" stroke-width="1"/>
+<text x="765.0" y="322.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal"></text>
+<text x="600.0" y="52.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">max |deviation| on unaffected surface (mm)</text>
+<text x="660.8" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">C0</text>
+<circle cx="654.6" cy="282.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>C0 M1_trimmed seed 1: 0.0104</title></circle>
+<circle cx="654.6" cy="282.6" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>C0 M1_trimmed seed 2: 0.0096</title></circle>
+<circle cx="654.6" cy="286.1" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>C0 M1_trimmed seed 3: 0.0050</title></circle>
+<circle cx="654.6" cy="285.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>C0 M1_trimmed seed 4: 0.0060</title></circle>
+<circle cx="654.6" cy="282.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>C0 M1_trimmed seed 5: 0.0101</title></circle>
+<circle cx="667.1" cy="270.7" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>C0 M2_eigen seed 1: 0.0252</title></circle>
+<circle cx="667.1" cy="279.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>C0 M2_eigen seed 2: 0.0133</title></circle>
+<circle cx="667.1" cy="285.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>C0 M2_eigen seed 3: 0.0064</title></circle>
+<circle cx="667.1" cy="281.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>C0 M2_eigen seed 4: 0.0107</title></circle>
+<circle cx="667.1" cy="285.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>C0 M2_eigen seed 5: 0.0063</title></circle>
+<text x="702.5" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Lp</text>
+<circle cx="696.2" cy="282.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 1: 0.0101</title></circle>
+<circle cx="696.2" cy="283.7" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 2: 0.0082</title></circle>
+<circle cx="696.2" cy="284.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 3: 0.0066</title></circle>
+<circle cx="696.2" cy="285.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 4: 0.0059</title></circle>
+<circle cx="696.2" cy="282.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lp M1_trimmed seed 5: 0.0098</title></circle>
+<circle cx="708.8" cy="269.5" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 1: 0.0267</title></circle>
+<circle cx="708.8" cy="279.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 2: 0.0136</title></circle>
+<circle cx="708.8" cy="277.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 3: 0.0162</title></circle>
+<circle cx="708.8" cy="273.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 4: 0.0222</title></circle>
+<circle cx="708.8" cy="282.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lp M2_eigen seed 5: 0.0100</title></circle>
+<text x="744.2" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Lb</text>
+<circle cx="737.9" cy="281.7" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 1: 0.0108</title></circle>
+<circle cx="737.9" cy="283.9" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 2: 0.0079</title></circle>
+<circle cx="737.9" cy="286.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 3: 0.0052</title></circle>
+<circle cx="737.9" cy="285.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 4: 0.0054</title></circle>
+<circle cx="737.9" cy="282.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Lb M1_trimmed seed 5: 0.0102</title></circle>
+<circle cx="750.4" cy="270.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 1: 0.0250</title></circle>
+<circle cx="750.4" cy="279.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 2: 0.0133</title></circle>
+<circle cx="750.4" cy="284.6" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 3: 0.0070</title></circle>
+<circle cx="750.4" cy="282.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 4: 0.0103</title></circle>
+<circle cx="750.4" cy="284.9" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Lb M2_eigen seed 5: 0.0067</title></circle>
+<text x="785.8" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Wd</text>
+<circle cx="779.6" cy="269.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 1: 0.0270</title></circle>
+<circle cx="779.6" cy="273.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 2: 0.0217</title></circle>
+<circle cx="779.6" cy="266.6" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 3: 0.0305</title></circle>
+<circle cx="779.6" cy="263.3" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 4: 0.0349</title></circle>
+<circle cx="779.6" cy="268.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wd M1_trimmed seed 5: 0.0276</title></circle>
+<circle cx="792.1" cy="257.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 1: 0.0431</title></circle>
+<circle cx="792.1" cy="257.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 2: 0.0429</title></circle>
+<circle cx="792.1" cy="253.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 3: 0.0482</title></circle>
+<circle cx="792.1" cy="251.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 4: 0.0503</title></circle>
+<circle cx="792.1" cy="260.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wd M2_eigen seed 5: 0.0386</title></circle>
+<text x="827.5" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">Wb</text>
+<circle cx="821.2" cy="269.1" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 1: 0.0273</title></circle>
+<circle cx="821.2" cy="265.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 2: 0.0323</title></circle>
+<circle cx="821.2" cy="265.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 3: 0.0316</title></circle>
+<circle cx="821.2" cy="272.2" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 4: 0.0232</title></circle>
+<circle cx="821.2" cy="269.0" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>Wb M1_trimmed seed 5: 0.0274</title></circle>
+<circle cx="833.8" cy="254.7" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 1: 0.0461</title></circle>
+<circle cx="833.8" cy="250.3" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 2: 0.0518</title></circle>
+<circle cx="833.8" cy="255.7" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 3: 0.0448</title></circle>
+<circle cx="833.8" cy="257.1" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 4: 0.0429</title></circle>
+<circle cx="833.8" cy="255.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>Wb M2_eigen seed 5: 0.0447</title></circle>
+<text x="869.2" y="304.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">F</text>
+<circle cx="862.9" cy="95.5" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 1: 0.2537</title></circle>
+<circle cx="862.9" cy="98.1" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 2: 0.2503</title></circle>
+<circle cx="862.9" cy="76.8" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 3: 0.2780</title></circle>
+<circle cx="862.9" cy="98.6" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 4: 0.2496</title></circle>
+<circle cx="862.9" cy="91.4" r="3.2" fill="#257de0" stroke="#ffffff" stroke-width="1"><title>F M1_trimmed seed 5: 0.2590</title></circle>
+<circle cx="875.4" cy="95.8" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 1: 0.2533</title></circle>
+<circle cx="875.4" cy="98.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 2: 0.2499</title></circle>
+<circle cx="875.4" cy="90.0" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 3: 0.2608</title></circle>
+<circle cx="875.4" cy="98.4" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 4: 0.2499</title></circle>
+<circle cx="875.4" cy="98.2" r="3.2" fill="#f0a030" stroke="#ffffff" stroke-width="1"><title>F M2_eigen seed 5: 0.2502</title></circle>
+<line x1="640.0" y1="98.3" x2="890.0" y2="98.3" stroke="#666666" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="60.0" y="320.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">a: defect-induced pose change (relative transformation to the defect-free control of the same seed)</text>
+<text x="350.0" y="320.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">b: 1 − peak after ICP / peak with the true alignment (eligible population E)</text>
+<text x="640.0" y="320.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">c: dashed line is the 0.25 mm tolerance; C0 is the sampling-only control</text>
+<rect x="60.0" y="336.0" width="12.0" height="12.0" rx="0" fill="#257de0"></rect>
+<text x="77.0" y="346.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">trimmed ICP (selected)</text>
+<rect x="253.0" y="336.0" width="12.0" height="12.0" rx="0" fill="#f0a030"></rect>
+<text x="270.0" y="346.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">Eigen point-to-point (comparator)</text>
+</svg>

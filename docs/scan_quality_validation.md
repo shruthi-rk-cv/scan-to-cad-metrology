@@ -324,11 +324,15 @@ Region classes summed over the five seeds of each cell (all accepted regions):
 | C2_V2 | 5 | 5 | 5 | 0 | 0 |
 | C2_V3 | 5 | 5 | 5 | 0 | 0 |
 
-- **Region acceptance follows the realized exceedance count against the configured minimum support.** Every cell with a
-  mean realized exceedance of at most 20.4 points gave no accepted region in any run (for example E_A0.5_R2, 17.8, and
+- **Region acceptance is decided per run by the configured minimum support of 25 actual connected exceedance points** (single-linkage
+  components within the 1.0 mm cluster radius, SPEC §9.3). The mean realized exceedance counts quoted below are averages over the five
+  seeds of a cell, used only to describe where acceptance occurred; they are not an alternative minimum-support threshold, and a run whose
+  realized exceedances do not form a connected component of at least 25 points gives no accepted region whatever the cell mean. Every cell
+  with a mean realized exceedance of at most 20.4 points gave no accepted region in any run (for example E_A0.5_R2, 17.8, and
   P_R1_N20000, 20.4: 0 of 5); the cell with 24.8 (P_R1.5_N10000) gave 2 of 5; cells with at least 26.6 gave a region in every run,
-  except P_R2.5_N5000 (31.0 points, 2 of 5). The crossover lies between roughly 20 and 27 realized exceedance points, consistent
-  with the minimum support of 25 points; this is a property of these fixed parameters, not a universal minimum detectable size.
+  except P_R2.5_N5000 (31.0 points, 2 of 5, where the clusters fragment at the lowest density). The transition between cell means of
+  roughly 20 and 27 points is consistent with the configured 25-point minimum; it is a property of these fixed parameters, not a
+  universal minimum detectable size.
 - **The interaction of extent, density, clustering radius and minimum support is visible:** the same pocket (R = 1 mm) is not
   accepted at N = 10000 or 20000 (12.0 and 20.4 exceedance points) but accepted at N = 40000 (39.0); a larger pocket at the
   lowest density (P_R2.5_N5000, about 31 exceedance points) was accepted in only 2 of 5 runs with the largest centroid error
@@ -495,9 +499,11 @@ production code was changed.
 1. On this box, with the supplied alignment, the measurement chain reproduces the analytic distance of the observed point to round-off
    (algorithm error about 1e-15 mm, three near-tie points up to 5.5e-9 mm); all remaining error is the injected noise: signed RMSE
    equals σ with negligible bias, and unsigned magnitude is biased by about +0.8 σ where the surface deviation is small.
-2. Accepting a defect region required roughly 20 to 27 realized exceedance points with the fixed 1 mm cluster radius and 25-point
-   minimum support. Exceedance below that was reported as INCONCLUSIVE and never as PASS. Density, extent and amplitude trade off
-   through the exceedance count; no minimum detectable defect size is claimed.
+2. A defect region is accepted only when a connected component of at least 25 exceedance points (1 mm cluster radius, configured
+   minimum support of 25 points) exists in the run. Cells whose seed-mean exceedance count was at most 20.4 gave no accepted region and
+   cells with at least 26.6 did (one exception, P_R2.5_N5000); the cell means describe where this occurred and are not a second
+   threshold. Exceedance without an accepted region was reported as INCONCLUSIVE and never as PASS. Density, extent and amplitude
+   trade off through the exceedance count; no minimum detectable defect size is claimed.
 3. Noise at or above about a third of the tolerance converts a compliant part into INCONCLUSIVE (any out-of-tolerance point blocks PASS),
    and noise of half the tolerance with high sampling density produced spurious accepted regions (FAIL on a compliant part).
    The classifier itself was exact with respect to the noisy observation; the errors against the underlying surface are the noise.

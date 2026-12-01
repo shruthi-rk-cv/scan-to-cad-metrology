@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title id="t">Automatic registration and downstream inspection</title><desc id="d">Attempts, acceptances and pose labels per condition, and localization error of accepted attempts</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16.0" y="22.0" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">Automatic registration (frozen configuration) into inspection, 5 seeds per condition</text>
+<text x="16.0" y="72.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">lprism_clean_defect_free</text>
+<rect x="190.0" y="56.0" width="118.0" height="22.0" rx="3" fill="#00b894"><title>lprism_clean_defect_free true pose: 2</title></rect>
+<text x="249.0" y="72.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">2</text>
+<rect x="310.0" y="56.0" width="178.0" height="22.0" rx="3" fill="#c8c8c8"><title>lprism_clean_defect_free rejected: 3</title></rect>
+<text x="399.0" y="72.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="16.0" y="102.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">lprism_clean_pocket</text>
+<rect x="190.0" y="86.0" width="298.0" height="22.0" rx="3" fill="#00b894"><title>lprism_clean_pocket true pose: 5</title></rect>
+<text x="339.0" y="102.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="16.0" y="132.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">lprism_noise0.03_pocket</text>
+<rect x="190.0" y="116.0" width="178.0" height="22.0" rx="3" fill="#00b894"><title>lprism_noise0.03_pocket true pose: 3</title></rect>
+<text x="279.0" y="132.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">3</text>
+<rect x="370.0" y="116.0" width="118.0" height="22.0" rx="3" fill="#c8c8c8"><title>lprism_noise0.03_pocket rejected: 2</title></rect>
+<text x="429.0" y="132.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">2</text>
+<text x="16.0" y="162.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box_clean_defect_free</text>
+<rect x="190.0" y="146.0" width="58.0" height="22.0" rx="3" fill="#00b894"><title>box_clean_defect_free true pose: 1</title></rect>
+<text x="219.0" y="162.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="250.0" y="146.0" width="58.0" height="22.0" rx="3" fill="#257de0"><title>box_clean_defect_free symmetry-equivalent: 1</title></rect>
+<text x="279.0" y="162.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="310.0" y="146.0" width="178.0" height="22.0" rx="3" fill="#c8c8c8"><title>box_clean_defect_free rejected: 3</title></rect>
+<text x="399.0" y="162.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">3</text>
+<text x="16.0" y="192.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box_clean_pocket</text>
+<rect x="190.0" y="176.0" width="298.0" height="22.0" rx="3" fill="#257de0"><title>box_clean_pocket symmetry-equivalent: 5</title></rect>
+<text x="339.0" y="192.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">5</text>
+<text x="16.0" y="222.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">box_noise0.03_pocket</text>
+<rect x="190.0" y="206.0" width="58.0" height="22.0" rx="3" fill="#00b894"><title>box_noise0.03_pocket true pose: 1</title></rect>
+<text x="219.0" y="222.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">1</text>
+<rect x="250.0" y="206.0" width="238.0" height="22.0" rx="3" fill="#257de0"><title>box_noise0.03_pocket symmetry-equivalent: 4</title></rect>
+<text x="369.0" y="222.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="normal">4</text>
+<rect x="190.0" y="240.0" width="12.0" height="12.0" rx="0" fill="#00b894"></rect>
+<text x="207.0" y="250.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">true pose</text>
+<rect x="292.0" y="240.0" width="12.0" height="12.0" rx="0" fill="#257de0"></rect>
+<text x="309.0" y="250.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">symmetry-equivalent</text>
+<rect x="464.0" y="240.0" width="12.0" height="12.0" rx="0" fill="#ec4647"></rect>
+<text x="481.0" y="250.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">accepted, inaccurate</text>
+<rect x="643.0" y="240.0" width="12.0" height="12.0" rx="0" fill="#c8c8c8"></rect>
+<text x="660.0" y="250.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">rejected</text>
+<text x="190.0" y="272.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">bar length is proportional to the five attempts of the condition</text>
+<line x1="620.0" y1="260.0" x2="870.0" y2="260.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="614.0" y="264.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">0</text>
+<line x1="620.0" y1="222.0" x2="870.0" y2="222.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="614.0" y="226.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">5</text>
+<line x1="620.0" y1="184.0" x2="870.0" y2="184.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="614.0" y="188.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">10</text>
+<line x1="620.0" y1="146.0" x2="870.0" y2="146.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="614.0" y="150.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">15</text>
+<line x1="620.0" y1="108.0" x2="870.0" y2="108.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="614.0" y="112.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">20</text>
+<line x1="620.0" y1="70.0" x2="870.0" y2="70.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="614.0" y="74.0" font-size="11" fill="#666666" text-anchor="end" font-weight="normal">25</text>
+<line x1="620.0" y1="260.0" x2="870.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<line x1="620.0" y1="70.0" x2="620.0" y2="260.0" stroke="#666666" stroke-width="1"/>
+<text x="745.0" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal"></text>
+<text x="580.0" y="62.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">localization error (mm)</text>
+<rect x="620.0" y="290.0" width="12.0" height="12.0" rx="0" fill="#ec4647"></rect>
+<text x="637.0" y="300.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">true CAD frame</text>
+<rect x="757.0" y="290.0" width="12.0" height="12.0" rx="0" fill="#257de0"></rect>
+<text x="774.0" y="300.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">symmetry-adjusted (validation only)</text>
+</svg>

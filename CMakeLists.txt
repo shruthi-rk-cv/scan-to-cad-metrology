@@ -379,10 +379,13 @@ add_library(scan_to_cad_deviation_validation STATIC
     src/validation/deviation_validation.cpp
     src/validation/inspection_validation.cpp
     src/validation/scan_quality_metrics.cpp
-    src/validation/scan_quality_experiments.cpp)
+    src/validation/scan_quality_experiments.cpp
+    src/validation/registration_metrology_experiments.cpp)
 target_link_libraries(scan_to_cad_deviation_validation
     PUBLIC scan_to_cad_report scan_to_cad_deviation scan_to_cad_sim
-           scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+           scan_to_cad_io scan_to_cad_cad scan_to_cad_core
+           scan_to_cad_registration_benchmark scan_to_cad_registration
+           scan_to_cad_validation_export)
 
 add_executable(deviation_validation apps/deviation_validation.cpp)
 target_link_libraries(deviation_validation PRIVATE scan_to_cad_deviation_validation)
@@ -401,10 +404,17 @@ target_link_libraries(scan_quality_experiments PRIVATE scan_to_cad_deviation_val
 target_compile_definitions(scan_quality_experiments PRIVATE
     SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
 
+# Registration-induced metrology experiment driver (validation only).
+add_executable(registration_metrology_experiments apps/registration_metrology_experiments.cpp)
+target_link_libraries(registration_metrology_experiments PRIVATE scan_to_cad_deviation_validation)
+target_compile_definitions(registration_metrology_experiments PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}")
+
 add_executable(deviation_validation_tests
     tests/validation/test_deviation_validation.cpp
     tests/validation/test_inspection_validation.cpp
-    tests/validation/test_scan_quality_experiments.cpp)
+    tests/validation/test_scan_quality_experiments.cpp
+    tests/validation/test_registration_metrology_experiments.cpp)
 target_link_libraries(deviation_validation_tests PRIVATE
     scan_to_cad_deviation_validation GTest::gtest_main)
 target_compile_definitions(deviation_validation_tests PRIVATE
