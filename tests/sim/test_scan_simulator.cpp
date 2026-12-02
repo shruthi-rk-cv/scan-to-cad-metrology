@@ -57,6 +57,8 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Geometry>  // Vector3d::cross
+
 #include <gtest/gtest.h>
 
 #include "cad/surface_sampling.hpp"

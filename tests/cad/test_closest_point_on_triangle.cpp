@@ -12,6 +12,8 @@
 #include <cmath>
 #include <vector>
 
+#include <Eigen/Geometry>  // Vector3d::cross
+
 #include <gtest/gtest.h>
 
 #include "cad/mesh_geometry.hpp"

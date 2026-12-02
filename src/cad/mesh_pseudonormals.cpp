@@ -5,6 +5,8 @@
 #include <string>
 #include <tuple>
 
+#include <Eigen/Geometry>  // Vector3d::cross (defined in the Geometry module)
+
 namespace scan_to_cad {
 
 namespace {

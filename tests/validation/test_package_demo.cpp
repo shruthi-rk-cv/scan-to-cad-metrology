@@ -14,6 +14,8 @@
 #include <string>
 #include <type_traits>
 
+#include <Eigen/Geometry>  // Vector3d::cross
+
 #include <gtest/gtest.h>
 
 #include "cad/mesh_validation.hpp"

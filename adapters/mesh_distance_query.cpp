@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdint>
+#include <Eigen/Geometry>  // Vector3d::cross
 #include <exception>
 #include <memory>
 #include <string>
