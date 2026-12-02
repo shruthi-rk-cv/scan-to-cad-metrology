@@ -33,10 +33,7 @@ justification, not guaranteed outcomes.
   coordinates (0.25, 0.25, 0.5) give the centre point (10, 12.5, 10). The patch (triangles reachable
   over shared edges through coplanar triangles) is the top face; the support disc of radius 5 mm
   (x 5..15, y 7.5..17.5) lies inside the top face (x 0..40, y 0..25) with a margin of at least 5 mm to every edge.
-  Correction note: an earlier revision of this document gave the centre as (10, 18.75, 10) with a disc at y 13.75..23.75
-  and a margin of 1.25 mm. Those coordinates were a transcription error. Only the stated coordinates and margin are corrected;
-  the harness uses the analytic distance of each displaced point, not the centre, so the numerical results in this
-  document are unchanged.
+  The harness uses the analytic distance of each displaced point, not the centre, for its comparisons.
   The displaced sample is `p + delta · n`, `n = (0, 0, 1)`.
 - **Gaussian profile (src/sim/defect_injection.cpp).** `phi(r) = (exp(-a) - exp(-b)) / (1 - exp(-b))`
   with `a = r² / (2 σ²)`, `b = R² / (2 σ²)`; `phi(0) = 1`, `phi(R) = 0` (shifted and renormalised
@@ -90,7 +87,11 @@ justification, not guaranteed outcomes.
 - **Registration failure.** A harness-supplied failed gate (no registration algorithm is executed,
   and it is not an experimentally demonstrated automatic-registration failure): no verdict, no
   transform, no measurement, and only `report.html` and `result.json` are published, with the
-  configured tolerance and parameters retained.
+  configured tolerance and parameters retained. This is the publication of the validation harness,
+  which has no file-backed inputs and therefore writes no `manifest.json`. The production
+  `inspect` command publishes `report.html`, `manifest.json` and `result.json` after a registration
+  failure (`docs/inspection_command.md`, exit code 5); case E of
+  `docs/final_system_verification.md` §6 is the command-level instance.
 
 | Case | Setup | Expected |
 |---|---|---|

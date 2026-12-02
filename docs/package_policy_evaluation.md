@@ -35,7 +35,10 @@ Pose classes (ground truth, scoring only; maximum displacement over the nominal 
 
 Reproduced the original global-stage values exactly (coarse RMSE A 0.618962, D 0.643348, G
 0.637114, B 0.556221, C 0.510026 mm; 842/835 downsampled scan points, 556 CAD, 101-107 mutual
-matches; all transformations finite and rigid). Coarse pose error against the truth, and the
+matches; all transformations finite and rigid). These are the backend RMSE values. The project's
+geometric re-evaluation of the same transforms, which is the value compared with the coarse bound,
+is slightly lower for A (0.617932) and G (0.635941) because it drops one point beyond the 1.2 mm
+evaluation distance (`out_coarse_diagnostic.txt`); see `docs/package_inspection_demo.md` §7. Coarse pose error against the truth, and the
 existing trimmed ICP started from the same backend transformation:
 
 | Case | Coarse rotation (deg) | Coarse max displacement (mm) | Bevel corner | ICP final RMSE (mm) | ICP final max displacement (mm) |

@@ -25,7 +25,7 @@ existing file is never overwritten).
 | 2 | input or configuration error: unreadable or invalid configuration, CAD or scan; unsupported scan format; output directory missing; artifact name already present; registration parameters rejected by a component; asymmetric tolerance in `UNSIGNED_FALLBACK` mode |
 | 3 | FAIL |
 | 4 | INSUFFICIENT COVERAGE |
-| 5 | registration failure: `report.html` and `result.json` are published, `verdict` is `null`, never PASS or FAIL |
+| 5 | registration failure: `report.html`, `manifest.json` and `result.json` are published (no `deviations.csv` and no `heatmap.ply`), `verdict` is `null`, never PASS or FAIL |
 | 6 | internal error, including failure to publish the artifacts (never an inspection verdict) |
 | 7 | INCONCLUSIVE |
 
@@ -48,8 +48,8 @@ seed is `null` / `NOT_DECLARED`. `result.json` repeats the input identities and
 adds `cad_validation`, `versions`, effective `parameters`, the registration
 working-cloud accounting and the SPEC §8.5 classification.
 
-Optional configuration: `units.on_suspected_mismatch` (`WARN` default, `ABORT`)
-and `outlier_diagnostics.radius_mm`. The unit check compares scan and CAD
+The optional configuration blocks are `units.on_suspected_mismatch` (`WARN` default,
+`ABORT`) and `outlier_diagnostics.radius_mm`. The unit check compares scan and CAD
 bounding-box diagonals against the bound sqrt(3) for a noise-free scan that is a
 subset of the CAD geometry; it is one-sided and can be triggered by noise,
 clutter, outliers or real changes, while a small ratio proves nothing. Nothing is
@@ -92,11 +92,13 @@ demonstration's parameters and a test requires that it still equals them.
 | `registration.icp.*` | | `correspondence{max_distance_mm, min_correspondences}`, `kabsch{...}`, `max_iterations`, `rotation_threshold_rad`, `translation_threshold_mm`, `min_fitness`, `max_inlier_rmse_mm`, `rmse_increase_tolerance_mm`, `max_translation_from_initial_mm`, `max_rotation_from_initial_rad` |
 | `registration.trimmed` | object | `retained_fraction` in (0, 1], `min_retained_correspondences`; required for, and only accepted with, `eigen_trimmed_point_to_point` |
 | `registration.point_to_plane` | object | `target_normals{radius_mm, max_nn, rank_relative_tolerance, rank_absolute_tolerance}`, `observability{tau_rel, tau_abs}`; required for, and only accepted with, `open3d_point_to_plane` |
+| `units.on_suspected_mismatch` | `WARN` or `ABORT` | **optional**; absent means `WARN` |
+| `outlier_diagnostics.radius_mm` | mm, finite, > 0 | **optional**; absent means the diagnostics are not configured (`NOT_CONFIGURED`, SPEC §11.5) |
 
 The registration components validate the ranges of their own parameters; a
 rejection is reported as a configuration error (exit 2). The numerical
 coordinate scale of SPEC §8.3 is derived from the registration inputs and is not
-a field. No outlier-diagnostics block exists until SPEC §11.5 is implemented.
+a field.
 
 ## Scan formats
 

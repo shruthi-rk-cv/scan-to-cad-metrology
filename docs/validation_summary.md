@@ -32,7 +32,7 @@ or builds are not combined into one figure.
 
 | Document | Content |
 |---|---|
-| [registration evaluation](registration_evaluation.md) | automatic registration (FPFH, RANSAC, trimmed ICP): nominal feasibility, comparative ICP, robustness screening, accuracy, runtime, failure mechanisms |
+| [registration evaluation](registration_evaluation.md) | automatic registration (FPFH, RANSAC, trimmed ICP): nominal feasibility, comparative ICP, robustness screening, accuracy, runtime, failure mechanisms; the earlier `registration_demo` and `auto_registration_validation` executables (section 11) |
 | [deviation validation](deviation_validation.md) | deviation measurement against an analytic reference with the true alignment supplied |
 | [inspection validation](inspection_validation.md) | six controlled verdict fixtures (PASS, FAIL outward and inward, INSUFFICIENT COVERAGE, INCONCLUSIVE, registration failure) |
 | [scan-quality validation](scan_quality_validation.md) | 330 runs in 66 cells: noise, outliers, sampling density, defect size, coverage (true alignment supplied) |
@@ -41,7 +41,6 @@ or builds are not combined into one figure.
 | [package policy evaluation](package_policy_evaluation.md) | validation-only evaluation of the candidate policy; raw outputs under `docs/package_policy_evaluation/` |
 | [final system verification](final_system_verification.md) | clean builds, full test run, command-level checks and Release runtime of the final source |
 | [inspect command reference](inspection_command.md), [architecture](architecture.md) | command contract, module structure and execution order |
-| [registration demonstrations](registration_demonstrations.md) | purpose and reproduction of the earlier `registration_demo` and `auto_registration_validation` executables |
 
 | Configuration | Used by | Build | Notes |
 |---|---|---|---|
@@ -209,7 +208,10 @@ Synthetic data.*
 
 ### 6.2 Candidate policy: benefit is rejection of wrong minima
 
-The candidate policy sets the final inlier RMSE bound to B = 0.131 mm (from the sampling density, the
+Three different evidence sets must be kept apart: the **original demonstration** (section 6.1: the same seven
+cases under both policies, where the candidate accepted three cases, A, D and G, that the original had rejected), the
+**independent trials** (new seeds, below: no gain in acceptance) and the **wrong-minimum rejection**
+(stress runs, below: where the candidate criterion differs from the original gates). The candidate policy sets the final inlier RMSE bound to B = 0.131 mm (from the sampling density, the
 noise and one tolerance of shape residual) and makes the coarse bound non-blocking. It was derived after
 the original policy had rejected cases A, D, E, F and G, and with the earlier diagnostic values known, so
 cases A to D do not independently validate it. It was evaluated on 52 diagnostic runs
@@ -281,9 +283,10 @@ Linked figures (not embedded): [alignment sensitivity](figures/registration_metr
 
 ## 8. Final build, tests, command verification and performance
 
-Source: [final system verification](final_system_verification.md). Evidence for the final source, which is
-the verified commit plus five include-only corrections to a missing `<Eigen/Geometry>` include that
-surfaced in the first Release link (no logic, CMake or test change).
+Source: [final system verification](final_system_verification.md), which holds the complete build, test,
+command-level and runtime records. The verified source is commit `24ca5b9` plus five include-only
+corrections for a missing `<Eigen/Geometry>` include that surfaced in the first Release link (committed as
+`16b7c05`; no logic, CMake or test change).
 
 | Item | Result |
 |---|---|
@@ -299,19 +302,12 @@ the validation executable of section 6, and pose error is available only there.
 
 ### Release runtime and memory
 
-One workload, one machine, one thread setting. Package case A through `inspect`: 36,000 scan points, a
-16-triangle CAD sampled to 36,000 reference points, 842 points after registration downsampling,
-5000 coverage reference samples, 114 ICP iterations. WSL2 Linux, 16 logical CPUs, about 7.6 GiB RAM,
-`OMP_NUM_THREADS=1`, `/usr/bin/time -v`, one warm-up and three measured runs.
-
-| Metric | Median of 3 | Range |
-|---|---|---|
-| Wall time | 4.57 s | 4.29–4.57 s |
-| User / system time | 4.48 s / 0.08 s | 4.23–4.51 s / 0.07–0.10 s |
-| Peak resident memory | 75,560 KiB (about 74 MiB) | 75,284–75,564 KiB |
-
-The unoptimized default build took 48.3 s for the same case (two runs: 48.32 s and 48.39 s). The command
-exposes no per-component timing. These figures are not real-time, throughput or scaling claims.
+Package case A through `inspect` in the Release build (`-O3 -DNDEBUG`), one thread setting
+(`OMP_NUM_THREADS=1`) on one machine: median wall time 4.57 s (range 4.29 to 4.57 s) and peak resident
+memory about 74 MiB over three measured runs after one warm-up; the unoptimized default build took
+48.3 s. The workload, the machine and the per-run values are in
+[final system verification](final_system_verification.md), section 7. These figures are not real-time,
+throughput or scaling claims.
 
 Earlier unoptimized, single-thread measurements, **not comparable with the Release figures**
 ([registration-metrology validation](registration_metrology_validation.md), 2.5;
@@ -326,7 +322,7 @@ the report model 9.7 s in a 381 MB process; automatic registration took a median
 **Reproducibility.** Tests and experiments use fixed seeds, and no result depends on
 `std::random_device`. Byte-identical artifacts are established only with `OMP_NUM_THREADS=1`, the same
 inputs, configuration, binary and machine. At the default thread count one input gave a different
-registration in 2 of 14 runs; all 14 single-thread runs were identical (README, testing and reproducibility). The variation arises before ICP in
+registration in 2 of 14 runs; all 14 single-thread runs were identical ([README, build and quick start](../README.md#build-and-quick-start); [final system verification](final_system_verification.md), section 8). The variation arises before ICP in
 code the project does not parallelise and was not isolated further. Raw experiment results are git-ignored
 and not in the repository: the documents retain the tables, the 138 registration benchmark runs came from
 an uncommitted working tree (its differences from commit `78773e5` were not recorded) and are not claimed
@@ -371,7 +367,7 @@ already exists.
 | Semiconductor demonstration | `scripts/run_package_demo.sh build/package_demo results/package_demo_candidate candidate` | `original` selects the first policy; repeat and cross-artifact checks |
 | Candidate policy evaluation | `build/package_policy_evaluation stress\|package\|fixtures\|verify` | about 22, 16, 3 and 4 minutes; no script |
 | Production command check | `scripts/run_inspect_reproducibility.sh build-release/scan-to-cad-metrology` | cases A, C and E twice; needs the demonstration inputs |
-| Earlier demonstrations | see [registration demonstrations](registration_demonstrations.md) | |
+| Earlier demonstration | `scripts/run_registration_demo.sh build/registration_demo results/registration_demo` | current; the historical `auto_registration_validation` command is described in [registration evaluation](registration_evaluation.md), section 11, and is not a supported entry point |
 
 ## 11. Figure generation
 

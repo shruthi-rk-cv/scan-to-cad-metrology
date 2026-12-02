@@ -190,13 +190,17 @@ statement about other geometry, noise or parameters.
 | Accounting | per-run identities held in 330 of 330 runs: sign states, M1/M2/geometric-membership confusion totals, unresolved split, tolerance ledger, region plus unsupported points equal out-of-tolerance points |
 | Pilot | ten runs (one per major path), CPU 6.1 s, executed twice; `runs.csv`, `discrepancies.csv` and the configuration byte-identical; the ten rows are identical to the same runs of the full matrix |
 | Full matrix | 279.8 s user CPU (4 min 40 s wall), single thread (`OMP_NUM_THREADS=1`), peak 90 MB; `runs.csv` 0.65 MB |
-| Sign states of all inliers | determined zero 3 545 806, determined non-zero 3 534 940, ambiguous 158 993 (2.2 %), not attempted / query failed / non-finite / unexpected 0 |
+| Sign states of all inliers | determined zero 3 545 806, determined non-zero 3 534 940, ambiguous 158 993, not attempted / query failed / non-finite / unexpected 0. The 2.2 % ambiguous share has the 7 239 739 inliers of all 330 runs as its denominator; it is not the share quoted for the noisy cells of section 2.2 |
 | Boundary and unresolved points | no inlier had a reference value within the guard of the limit; no classification was indeterminate, query-failed or non-finite |
 
 ### 2.2 Measurement error (groups A and Z; supplied true alignment)
 
 Populations and decomposition are those of section 1.4. Signed statistics use determined signs; sign-ambiguous
-points (about 0.1 % of inliers under noise) are in the magnitude population only. Pooled over five seeds.
+points are in the magnitude population only. In the cells of this table the ambiguous share is the difference between
+the magnitude n and the signed n over the 100 000 pooled inliers of the cell: 0.04 % to 0.31 % (for example 311 of 100 000
+in `A_bump_s0.02`, 35 of 100 000 in `Z_s0.125_N20000`). This population (the noisy cells of groups A and Z, pooled over five
+seeds) differs from the all-run population of section 2.1 (2.2 %) and from the noise-free defect-free reference arm of
+`docs/registration_metrology_validation.md` §2.1 (36 %). The percentages are not comparable.
 
 | cell | σ (mm) | signed n | signed bias (mm) | signed RMSE (mm) | magnitude n | magnitude bias (mm) | magnitude bias / σ | max algorithm error (mm) |
 |---|---|---|---|---|---|---|---|---|
@@ -240,8 +244,6 @@ points (about 0.1 % of inliers under noise) are in the magnitude population only
   region's members.
 
 ### 2.3 Defect detection (groups E, P, N)
-
-### T2. Defect detection (groups E, P, N)
 
 `λ` is the predicted number of noiseless samples exceeding the band. Counts are runs out of 5 (restricted to runs whose noiseless sampled part exceeds the tolerance, S_sample, for the rates); intervals are exact 95 %. Violation-detecting: an accepted region with at least 50 % noiseless exceedance members; localizing: at least 50 % geometric membership. Mean centroid error is a descriptive localization metric.
 
@@ -346,8 +348,9 @@ Region classes summed over the five seeds of each cell (all accepted regions):
 
 ### 2.4 Tolerance classification under noise (M1 and M2)
 
-### T3. Point-level classification (inliers; M1 reference = noisy observation, M2 reference = underlying surface)
-Pooled counts over five seeds. Resolved-only precision, recall and FPR are conditional on a resolved classification and exclude boundary points; conservative recall counts unresolved positives as missed; unresolved = indeterminate + query-failed + non-finite. NA: undefined (zero denominator).
+Point-level classification of the inliers (M1 reference: noisy observation; M2 reference: underlying
+surface). Pooled counts over five seeds. Resolved-only precision, recall and FPR are conditional on a resolved classification and exclude boundary points; conservative recall counts unresolved positives as missed; unresolved = indeterminate + query-failed + non-finite. NA: undefined (zero denominator).
+
 | cell | ref | n | TP | FP | TN | FN | unresolved | boundary | precision | recall (resolved) | recall (cons.) | FPR | identity |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | N_A-0.125_s0 | M2 | 100000 | 0 | 0 | 100000 | 0 | 0 | 0 | NA | NA | NA | 0.00000 | ok |
@@ -384,28 +387,21 @@ Pooled counts over five seeds. Resolved-only precision, recall and FPR are condi
 
 ### 2.5 Part-level verdicts against the two reference definitions
 
-### T4. Part-level verdicts against the two reference definitions
+Two reference definitions are used: **S_sample** (the noiseless sampled part exceeds the tolerance) and **S_surface** (the
+continuum peak amplitude exceeds the tolerance). They coincide in every run of this matrix (no run had a continuum violation
+without an exceedance sample), so the two cross-tabulations are numerically identical and are given once; the definitions
+remain separate and are not combined. Columns: PASS / FAIL / INCONCLUSIVE / INSUFFICIENT COVERAGE.
 
-**S_sample** (noiseless sampled part exceeds the tolerance). Columns: PASS / FAIL / INCONCLUSIVE / INSUFFICIENT COVERAGE.
-
-| reference | runs | PASS | FAIL | INCONCLUSIVE | INSUFF. COV. |
+| reference (S_sample and S_surface) | runs | PASS | FAIL | INCONCLUSIVE | INSUFF. COV. |
 |---|---|---|---|---|---|
-| reference non-compliant | 205 | 0 | 137 | 38 | 30 |
-| reference compliant | 125 | 49 | 13 | 48 | 15 |
+| non-compliant | 205 | 0 | 137 | 38 | 30 |
+| compliant | 125 | 49 | 13 | 48 | 15 |
 
-Missed detections (PASS, non-compliant): 0/205 [0.00, 0.02]. False alarms (FAIL, compliant): 13/125 [0.06, 0.17]. INCONCLUSIVE and INSUFFICIENT COVERAGE are not counted as either.
+Incorrect PASS verdicts (PASS on a non-compliant reference): 0/205 [0.00, 0.02]. False alarms (FAIL on a compliant reference):
+13/125 [0.06, 0.17]. INCONCLUSIVE and INSUFFICIENT COVERAGE are counted as neither. **Zero incorrect PASS verdicts is not zero
+missed detections:** 68 of the 205 non-compliant runs (38 INCONCLUSIVE and 30 INSUFFICIENT COVERAGE) did not confirm the
+violation as a FAIL, so the table is not a detection rate.
 
-**S_surface** (continuum peak amplitude exceeds the tolerance). Columns: PASS / FAIL / INCONCLUSIVE / INSUFFICIENT COVERAGE.
-
-| reference | runs | PASS | FAIL | INCONCLUSIVE | INSUFF. COV. |
-|---|---|---|---|---|---|
-| reference non-compliant | 205 | 0 | 137 | 38 | 30 |
-| reference compliant | 125 | 49 | 13 | 48 | 15 |
-
-Missed detections (PASS, non-compliant): 0/205 [0.00, 0.02]. False alarms (FAIL, compliant): 13/125 [0.06, 0.17]. INCONCLUSIVE and INSUFFICIENT COVERAGE are not counted as either.
-
-S_sample and S_surface coincide in every run of this matrix (no run had a continuum violation without an exceedance sample),
-so the two cross-tabulations are numerically identical; they are nevertheless separate definitions and are not combined.
 The reference describes the component; the verdict is the output of the configured policy. The policy never produced PASS for a
 non-compliant reference (0 of 205; the policy treats any out-of-tolerance point as blocking PASS), and returned FAIL on a
 compliant reference in 13 of 125 runs: 8 in cells whose underlying surface is within tolerance but whose noisy observation
@@ -415,7 +411,7 @@ INCONCLUSIVE and 15 INSUFFICIENT COVERAGE; these are unresolved outcomes, not su
 
 ### 2.6 Defect-free noise null (group Z) and outliers (group O)
 
-### T5. Defect-free noise null (group Z) and outlier sensitivity (group O)
+Defect-free noise null (group Z) and outlier sensitivity (group O):
 
 | cell | mean observed exceedances / run | isolated pts | undersupported pts | accepted regions (5 runs) | PASS / FAIL / INCONCL. / INSUFF. | coverage |
 |---|---|---|---|---|---|---|
@@ -457,7 +453,7 @@ Outliers (group O; outlier accounting pooled over five seeds):
 
 ### 2.7 Coverage versus density and partial observation (groups C1, C2)
 
-### T6. Coverage versus sampling density and partial observation (groups C1, C2; P at N = 5000 for reference)
+Coverage against sampling density and partial observation (groups C1 and C2; group P at N = 5000 is the reference in section 2.3):
 
 | cell | mean support points | Poisson P(≥3) (prediction) | estimated coverage mean [range] | PASS / FAIL / INCONCL. / INSUFF. |
 |---|---|---|---|---|
@@ -522,10 +518,6 @@ production code was changed.
   (registration error and defect absorption by ICP are outside this study, and no registration operating envelope is qualified).
 - Exceedance and Poisson figures in section 1.5 are predictions; their agreement here (within a few percent for the noise null and
   coverage; larger deviations at the percolation corner) does not make them guarantees.
-- `docs/inspection_validation.md` previously stated the defect centre as (10, 18.75, 10) mm and a support disc at y 13.75 to 23.75 mm;
-  the mesh gives (10, 12.5, 10) mm (support disc at y 7.5 to 17.5 mm for R = 5 mm). That document has been corrected. The correction
-  concerns the stated coordinates and edge margin only; its numerical results are unchanged because the validation uses the analytic
-  distance of each point, not the centre.
 
 ### 2.11 Figures
 

@@ -9,8 +9,8 @@ statement, a real-time claim or an industrial throughput qualification.
 
 | Item | Value |
 |---|---|
-| Branch / HEAD | `main` / `24ca5b9` ("complete inspection manifests, diagnostics and reproducibility") |
-| Tracked changes at verification | five include-only corrections (section 3), uncommitted |
+| Verified baseline | `24ca5b9` ("complete inspection manifests, diagnostics and reproducibility") on `main` |
+| Changes applied during verification | five include-only corrections (section 3), committed afterwards as `16b7c05`; the verified source is `24ca5b9` plus those corrections |
 | Existing build directories | `build`, `build-tests`: identical cache settings, `CMAKE_BUILD_TYPE` empty (no optimization flags), preserved unmodified |
 | Compiler | GCC 15.2.0 (`-std=gnu++17`) |
 | CMake | 4.2.3 (project minimum 3.18) |
@@ -38,7 +38,7 @@ ctest --output-on-failure                                                       
 | default (no build type) | 0 | 0 | 0 | 168.6 s |
 | Release (`-O3 -DNDEBUG`) | 0 | 0 | 0 | 238.3 s |
 
-**Defect found and corrected.** The first Release builds failed at link time (exit 2) with an
+**Defect found and corrected (committed as `16b7c05`).** The first Release builds failed at link time (exit 2) with an
 undefined reference to `Eigen::MatrixBase<...>::cross`. Cause: five translation units call
 `Vector3d::cross` while including only `<Eigen/Core>` or relying on transitive includes; the
 member is defined in `<Eigen/Geometry>`. The unoptimized build linked only because another
@@ -46,8 +46,9 @@ translation unit emitted the weak symbol; the optimizer inlines it away and the 
 visible. Correction: one `#include <Eigen/Geometry>` line in each of `src/cad/mesh_pseudonormals.cpp`,
 `adapters/mesh_distance_query.cpp`, `tests/cad/test_closest_point_on_triangle.cpp`,
 `tests/sim/test_scan_simulator.cpp` and `tests/validation/test_package_demo.cpp`. No logic, CMake,
-threshold or assertion changed. Both configurations were then rebuilt from scratch on this final
-source; the results above are from those builds.
+threshold or assertion changed. Both configurations were then rebuilt from scratch on this
+corrected source (`24ca5b9` plus the five corrections, as committed in `16b7c05`); the results
+above are from those builds.
 
 ## 4. Complete test results
 
@@ -76,11 +77,11 @@ limitations; **NV** not verified in this pass; none of the items is not implemen
 |---|---|---|---|
 | 1 | Builds with existing Open3D configuration, no CMake change | V | Two clean builds above; `CMakeLists.txt` has no modification |
 | 2 | Section 15.1 numerical tests pass, fixture tolerances documented | VL | `core_tests`, `deviation_tests`, `registration_tests` and others pass in both builds; documentation of every fixture tolerance was not re-audited here |
-| 3 | PASS / FAIL / INSUFFICIENT COVERAGE / INCONCLUSIVE fixtures | VL | `tests/inspection/test_inspection_verdict.cpp`, `tests/validation/test_inspection_validation.cpp`; INCONCLUSIVE is exercised by supplied-alignment fixtures and exit-code mapping, not by a command run (SPEC §22 status note) |
+| 3 | PASS / FAIL / INSUFFICIENT COVERAGE / INCONCLUSIVE fixtures | VL | `tests/inspection/test_inspection_verdict.cpp`, `tests/validation/test_inspection_validation.cpp`; INCONCLUSIVE is exercised by supplied-alignment fixtures and exit-code mapping, not by a command run (SPEC §22.1) |
 | 4 | Every §8.5 status yields no verdict | V | `tests/registration/test_registration_status.cpp`, `tests/cli/test_inspect_command.cpp`; `ICP_MAX_ITERATIONS` is superseded by `ICP_NOT_CONVERGED` (SPEC §8.5); command-level: case E exit 5, `NO_FEATURE_CORRESPONDENCES`, `verdict` null |
 | 5 | Kabsch degenerate cases; planar non-collinear accepted | V | `KabschDegenerate.*` in `test_kabsch.cpp`; `PlanarNonCollinearConfigurationIsAccepted` in `test_ransac_global.cpp` |
 | 6 | Repeatable fixed-seed results; byte identity single-thread only | VL | `scripts/run_inspect_reproducibility.sh` re-run on both builds: A, C, E byte-identical across repeats. Multi-thread variation (2 of 14 runs) is a retained limitation, not re-measured |
-| 7 | Outliers kept, not removed by label; no `simulation/` read | VL | Structure tests; scenario F is rejected by registration at command level, so outlier retention through deviation is verified at fixture level (SPEC §22 status note) |
+| 7 | Outliers kept, not removed by label; no `simulation/` read | VL | Structure tests; scenario F is rejected by registration at command level, so outlier retention through deviation is verified at fixture level (SPEC §22.1) |
 | 8 | Ledger identity; CSV rows = `input_points`; `EVALUATED` rows = PLY vertices | V | Command level on A (36000 = 0 + 13634 + 22366) and C (36000 = 0 + 13630 + 22370); CSV rows 36000, `EVALUATED` rows and PLY vertices 22366 and 22370; `scripts/check_inspection_artifacts.py` passed |
 | 9 | Ground truth separate from inspection | VL | `tests/structure/test_module_separation.cpp` (include scan and library link closure). A literal build with the simulator excluded was not performed here |
 | 10 | No ground truth in manifest or `report.html` | V | No ground-truth identifiers in any artifact of cases A, C, E |
@@ -132,11 +133,11 @@ sizes: `deviations.csv` 10765022 B, `heatmap.ply` 1523504 B, `report.html` 14838
 14997 B, `manifest.json` 2138 B. The command exposes no per-component timing; none was added. The
 registration runs 114 ICP iterations in this case.
 
-Historical measurements are unoptimized and are not comparable in magnitude. For the same case A
-in this session the unoptimized binary took 48.3 s wall (script wall-clock, two runs: 48.32 s and
-48.39 s) against 4.6 s optimized; the larger-population scalability study
-(`docs/validation_summary.md`, registration-metrology §2.5: 320000 points, 4.2 s unsigned
-deviation and 9.7 s report model, 381 MB, unoptimized build) was not repeated. Only one thread
+Earlier measurements in the repository come from unoptimized builds and are not comparable in
+magnitude. For the same case A, the unoptimized binary of this verification took 48.3 s wall
+(script wall-clock, two runs: 48.32 s and 48.39 s) against 4.6 s optimized. The larger-population
+scalability study (`docs/registration_metrology_validation.md` §2.5: 320000 points, 4.2 s unsigned
+deviation and 9.7 s report model, 381 MB, unoptimized build) was not repeated with an optimized build. Only one thread
 setting and one machine were measured. These figures are not real-time or throughput claims.
 
 ## 8. Dependencies and reproducibility
@@ -175,8 +176,9 @@ error, 3 FAIL, 4 INSUFFICIENT COVERAGE, 5 registration failure, 6 internal error
 
 `docs/validation_summary.md` indexes: `registration_evaluation.md`, `deviation_validation.md`,
 `inspection_validation.md`, `scan_quality_validation.md`, `registration_metrology_validation.md`,
-`package_inspection_demo.md`, `package_policy_evaluation.md` and `registration_demonstrations.md`.
-None of these experiments was re-run for this verification.
+`package_inspection_demo.md` and `package_policy_evaluation.md` (the earlier registration demonstration
+executables are described in `registration_evaluation.md`, section 11). None of these experiments was
+re-run for this verification.
 
 ## 11. Verified capabilities
 

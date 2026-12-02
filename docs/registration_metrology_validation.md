@@ -17,9 +17,10 @@ report what was observed. Completed registration and scan-quality experiments ar
 
 ### 1.1 Baseline and reused evidence
 
-Committed baseline `fb949ca`; the tracked tree was clean; both configured builds (`build`,
-`build-tests`) built with `-j4` and passed 14 of 14 CTest suites (642 test cases in each) before this
-work. Reused, not repeated: the 330 scan-quality runs in 66 cells (`docs/scan_quality_validation.md`),
+Historical baseline of this study: commit `fb949ca`, with both configured builds (`build`,
+`build-tests`) passing 14 of 14 CTest suites (642 test cases in each) before the experiments were
+added. These counts describe that baseline only; the final source has 15 CTest targets and 745
+test cases (`docs/final_system_verification.md` §4). Reused, not repeated: the 330 scan-quality runs in 66 cells (`docs/scan_quality_validation.md`),
 the registration evaluation and the comparative ICP evidence (`docs/registration_evaluation.md`), the
 analytic deviation validation (`docs/deviation_validation.md`) and the six verdict fixtures
 (`docs/inspection_validation.md`). The documented Float32 nearest-triangle candidate limitation
@@ -52,11 +53,10 @@ constant (SPEC §12).
 
 A rotation `R = R(a, θ)` about the CAD point `c`, followed by the translation `δt`, is
 `ΔT(p) = R (p − c) + c + δt = R p + (c − R c + δt)`. The same rigid motion expressed about another
-centre `c′` has the translation parameter **`δt′ = δt + (R − I)(c′ − c)`**. (This corrects the sign of
-the identity in the earlier proposal; the focused test
-`MetrologyTransforms.RotationCentreRepresentationIdentity` verifies it and verifies that the opposite sign
-gives a different transform.) The parameters depend on the centre; the displacement field does not,
-which is why displacements, not parameters, are reported.
+centre `c′` has the translation parameter **`δt′ = δt + (R − I)(c′ − c)`**. The focused test
+`MetrologyTransforms.RotationCentreRepresentationIdentity` verifies this identity and verifies that
+the opposite sign gives a different transform. The parameters depend on the centre; the
+displacement field does not, which is why displacements, not parameters, are reported.
 
 Four quantities are kept apart:
 
@@ -189,7 +189,11 @@ Conditions: clean defect-free; clean with a flat pocket −0.5 mm, R 2.5 mm; the
 outlier blocks PASS regardless of alignment). Five seeds → **30 attempts**. Scans are generated with the
 benchmark's intended pose range (rotation up to 90°, translation up to 25 mm per axis); registration
 receives only the scan cloud, a 24000-point CAD cloud and the **frozen** automatic configuration
-(`make_frozen_auto_parameters`, trimmed ICP), untuned. 24000 points is an existing evaluated density
+(`make_frozen_auto_parameters`, trimmed ICP), untuned. This is the **original registration
+acceptance policy**, with the coarse inlier RMSE bound of 1.5 mm; the sampling-aware candidate policy of
+`docs/package_inspection_demo.md` §9 was developed later and is not used in this experiment, so the
+rejections of section 2.4 are rejections under the original policy and do not transfer to the
+candidate policy. 24000 points is an existing evaluated density
 (boundary cell); at 6000 points the pocket holds about 36 samples and the coverage estimate is near its
 limit.
 
@@ -292,7 +296,7 @@ Outputs (git-ignored under `results/`): `experiment_config.json`, `alignment_run
 
 ## 2. Results
 
-Seed 1 of every path was executed twice as a pilot, then the approved matrices were executed once. All
+Seed 1 of every path was executed twice as a pilot, then the full matrices were executed once. All
 numbers come from `scripts/analyze_registration_metrology_results.py`; the complete tables are
 `results/metrology/tables.md` (git-ignored). With five seeds per cell the results are exploratory; they
 are not a qualification and no result is a statement about other geometry, parameters or real scanners.
@@ -329,8 +333,10 @@ reference arms never exceeded 1.8e-15 mm.
 
 Sign-ambiguous points (not an error): with the non-trivial demo alignment the reference distance of a
 point lying on the surface is a round-off value (about 1e-15 mm) and, being nonzero but within the
-Float32 allowance, its sign is `Ambiguous` (SPEC §9.1). In the defect-free reference arm about 7150 of
-20000 points (36 %) are in this class; they keep their unsigned measurement and their classification
+Float32 allowance, its sign is `Ambiguous` (SPEC §9.1). In the defect-free reference arm of experiment A
+(noise-free scan, demo alignment, 20000 points per scan) about 7150 of 20000 points (36 %) are in this
+class. This percentage has a different population from the sign-ambiguity percentages of
+`docs/scan_quality_validation.md` (§2.1 and §2.2) and is not comparable with them; they keep their unsigned measurement and their classification
 (symmetric band), and are excluded from signed statistics, from the eligible population E and from the
 unaffected-surface deviation statistics. Their numbers are in the rows (`ref_sign_ambiguous`,
 `sign_ambiguous`). Unsigned statistics, the classification and the unresolved counts use **all** valid pairs, ambiguous ones included:
@@ -582,7 +588,7 @@ evidence, the density being higher); the Eigen variant absorbing more of the dis
 trimmed variant (no direction had been predicted); the dominance of the report model in the runtime and
 the faster-than-linear growth of the defect grouping with the number of exceedances.
 
-### 2.6 Conclusions supported by these runs
+### 2.7 Conclusions supported by these runs
 
 1. For this box, a rigid alignment error changes the measured distance by the normal component of its
    displacement, not by its magnitude, to round-off on face interiors; for rotations the lever arm of the
@@ -595,15 +601,16 @@ the faster-than-linear growth of the defect grouping with the number of exceedan
    distributed Gaussian defects, within the sampling-induced drift for the localized ones, and about half of the
    amplitude of a face-wide displacement (F), which shifted the unaffected faces by the tolerance.
    Reduced ICP residual did not indicate smaller measurement error.
-4. Accepted automatic alignments on the L-prism did not change the downstream results (12 true-pose
-   attempts of the 22 accepted); accepted symmetry-equivalent alignments on the box gave the same
-   deviations and verdicts with the defect reported at its symmetric image. 8 of 30 attempts were rejected
-   in the coarse registration, and no operating envelope is claimed.
+4. Accepted true-pose alignments (12 of the 22 accepted: ten L-prism cases and two box cases) did not
+   change the downstream results; accepted symmetry-equivalent alignments on the box (10 of the 12
+   accepted box alignments) gave the same deviations and verdicts with the defect reported at its
+   symmetric image. 8 of 30 attempts were rejected in the coarse registration under the original
+   policy, and no operating envelope is claimed.
 5. The runtime of the per-point components is close to linear in the number of scan points; in this
    unoptimized single-thread build 320000 points took 4.2 s for the unsigned deviation and 9.7 s for
    the report model, in a 381 MB process.
 
-### 2.7 Limitations
+### 2.8 Limitations
 
 As §1.9, and: the box analytic reference does not exist for the L-prism (underlying-exceedance columns are `NA`
 there); the five seeds of A are deterministic in the displacement (the same alignment error and a different sampling),
@@ -611,9 +618,9 @@ so the ranges describe sampling only; one amplitude per defect in B; F is an ide
 the top-face sample population; the single face of the L-prism defect; the box's 36 % sign-ambiguous
 reference points (round-off distance) are excluded from signed statistics; timings come from one machine,
 an unoptimized build and three measured passes; the figures were generated by a standard-library script
-and validated as XML and for canvas bounds, but could not be rendered and inspected in this environment.
+and validated as XML and for canvas bounds, but have not been rendered and visually inspected.
 
-### 2.8 Figures
+### 2.9 Figures
 
 Generated by `python3 -I scripts/analyze_registration_metrology_results.py results/metrology docs/figures`
 (standard library only).

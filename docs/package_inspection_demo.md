@@ -181,6 +181,10 @@ scripts/run_package_demo.sh build/package_demo results/package_demo_candidate ca
 scripts/run_package_demo.sh build/package_demo results/package_demo original
 ```
 
+The `candidate` run reproduces the results of section 11 and is the configuration of
+`data/configs/package_demo_candidate.json`; the `original` run reproduces the first execution of
+section 7 and is kept as a record of the earlier policy.
+
 The script regenerates and compares the fixture, checks the operational source for simulator
 includes, runs the seven cases, checks every artifact set with
 `scripts/check_inspection_artifacts.py`, repeats one accepted case and one failed case (when
@@ -189,21 +193,22 @@ must not exist.
 
 ## 7. Observed results of the first execution (original policy)
 
-Executed once on the committed configuration of sections 1 to 5 (build without optimization flags,
-`OMP_NUM_THREADS=1`, about 2.3 to 2.8 minutes for the seven cases, both references and the repeats).
+Executed once on the committed configuration of sections 1 to 5 (original policy; historical
+**unoptimized** build without optimization flags, `OMP_NUM_THREADS=1`, about 2.3 to 2.8 minutes for the
+seven cases, both references and the repeats; this timing is not representative of a Release build).
 The only change after the first execution was the addition of diagnostic-only summary columns (global
 stage fitness, RMSE, correspondence counts); the second execution gave identical outcomes. The
 prediction column of section 3 was not altered.
 
 | Case | Registration (automatic) | Pose error vs truth | Operational outcome | Supplied-alignment reference | Observed against the prediction |
 |---|---|---|---|---|---|
-| A | **failed**, global stage: coarse inlier RMSE 0.619 mm above the 0.6 mm bound (fitness 1.0) | not measurable | verdict `null` | PASS, 0 exceedances, coverage 1.0 | prediction needed an accepted registration; **not obtained** |
+| A | **failed**, global stage: coarse inlier RMSE 0.619 mm (backend value, see below) above the 0.6 mm bound (fitness 1.0) | not measurable | verdict `null` | PASS, 0 exceedances, coverage 1.0 | prediction needed an accepted registration; **not obtained** |
 | B | accepted (fitness 1.0, RMSE 0.085 mm) | 0.17 mrad; max displacement 0.0048 mm | PASS, no region, max abs deviation 0.067 mm (pre-ROI, includes noise), coverage 1.0 | PASS | as predicted |
 | C | accepted (fitness 1.0, RMSE 0.085 mm) | 0.17 mrad; max displacement 0.0049 mm | FAIL, 1 inward region, 107 points, peak 0.223 mm, centroid 0.027 mm from the defect centre, coverage 1.0 | FAIL, 108 points, peak 0.224 mm, 0.035 mm | as predicted |
 | D | **failed**, coarse RMSE 0.643 mm above 0.6 mm | not measurable | verdict `null` | FAIL, 1 outward region, 110 points, peak 0.215 mm | operational outcome not obtained |
 | E | **failed**, 12 mutual correspondences, below the configured minimum | not measurable | verdict `null` | INSUFFICIENT COVERAGE, coverage 0.792 (nominal facing fraction 0.494 of the surface) | reference as predicted; operational not obtained |
-| F | **failed**, coarse fitness 0.68, RMSE 0.864 mm above 0.6 mm | not measurable | verdict `null` | INCONCLUSIVE, 420 unsupported exceedance points, no region | reference as predicted; registration rejected as foreseen as possible |
-| G | **failed**, coarse RMSE 0.637 mm above 0.6 mm | not measurable | verdict `null` | FAIL, one region of 11 758 points (peak 0.246 mm), plus unsupported exceedances | operational outcome and the alignment-bias comparison not obtained |
+| F | **failed**, coarse fitness 0.68, RMSE 0.864 mm (backend value, see below) above 0.6 mm | not measurable | verdict `null` | INCONCLUSIVE, 420 unsupported exceedance points, no region | reference as predicted; registration rejected as foreseen as possible |
+| G | **failed**, coarse RMSE 0.637 mm (backend value, see below) above 0.6 mm | not measurable | verdict `null` | FAIL, one region of 11 758 points (peak 0.246 mm), plus unsupported exceedances | operational outcome and the alignment-bias comparison not obtained |
 
 **Complete operational inspections: 2 of 7 (B and C).** In both, the automatic alignment agreed
 with the ground truth to a displacement of about 0.005 mm (0.05 of the tolerance), the ledgers
@@ -211,17 +216,46 @@ satisfy `input = excluded_non_finite + excluded_outside_roi + evaluated` (36 000
 22 367 for B; 13 630 excluded outside the ROI for C), and the defect was localized within 0.03 mm.
 These two are single scenarios with one seed; they do not show that registration is reliable.
 
-**Unresolved demonstration blocker.** The headline defect-free case A and four of the other five
-cases were rejected by the coarse registration stage. In A, D and G the coarse inlier RMSE was
-0.619, 0.643 and 0.637 mm against the configured bound of 0.6 mm, with fitness 1.0, while the two
-accepted cases had 0.556 and 0.510 mm. That is, the exploratory scaled bound of 0.5 voxel (the box
-study used the same ratio) lies within the spread of the observed coarse RMSE of near-identical
-scans. The bound was not changed after the results were seen, no alignment was substituted and no
-seed was searched; sensitivity of the acceptance to small input changes is the behaviour already
-documented in `docs/registration_evaluation.md`, and the exploratory scaling of section 4 is not
-qualified by this outcome. Consequently the alignment-bias illustration of case G and the operational
-verdicts of A, D, E, F and G are not available; only the labelled supplied-alignment references
-exist for them.
+**Acceptance limitation of the original policy.** The headline defect-free case A and four of the
+other five cases were rejected by the coarse registration stage. In A, D and G the coarse inlier RMSE
+was 0.619, 0.643 and 0.637 mm (backend values) against the configured bound of 0.6 mm, with fitness
+1.0, while the two accepted cases had 0.556 and 0.510 mm. That is, the exploratory scaled bound of 0.5
+voxel (the box study used the same ratio) lies within the spread of the observed coarse RMSE of
+near-identical scans. The bound was not changed after the results were seen, no alignment was
+substituted and no seed was searched; sensitivity of the acceptance to small input changes is the
+behaviour already documented in `docs/registration_evaluation.md`, and the exploratory scaling of
+section 4 is not qualified by this outcome. Under the original policy the alignment-bias
+illustration of case G and the operational verdicts of A, D, E, F and G are therefore not available;
+only the labelled supplied-alignment references exist for them. The results of the candidate policy
+for the same cases are in section 11.
+
+**Coarse inlier RMSE: two recorded quantities.** The values reported for the coarse stage of
+cases A, F and G differ between the two result sets (original policy, section 7: A 0.619, F 0.864,
+G 0.637 mm; candidate policy, section 11 and `summary.csv`: A 0.6179, F 0.7165, G 0.6359 mm). The
+records show that these are two different quantities, not two measurements of one:
+
+- *Backend RMSE* (`global_backend_inlier_rmse_mm`): the RMSE reported by the Open3D RANSAC result.
+  This is the value tabulated for the original policy above.
+- *Geometric evaluation RMSE* (`coarse_inlier_rmse_mm_recorded`): the project's own re-evaluation
+  of the coarse transform over nearest-neighbour correspondences within the evaluation distance
+  (1.2 mm, `src/registration/ransac_global.cpp`). This is the value the coarse bound is compared with
+  (failure message "geometric inlier RMSE exceeds the configured bound") and the value the candidate
+  policy records.
+
+Evidence in `docs/package_policy_evaluation/out_coarse_diagnostic.txt` (reproduction of the global
+stage, lines for A and G): A backend 0.618962, geometric evaluation 0.617932 with 841 of 842 points
+accepted (fitness 0.998812); G backend 0.637114, geometric evaluation 0.635941 with 834 of 835 points
+accepted (fitness 0.998802). In both cases the backend counted all downsampled scan points as inliers
+and the geometric evaluation one point fewer, which accounts for the difference. The backend values
+are identical to nine digits in the two result sets (A 0.618962183, F 0.864248411, G 0.637113562), so
+the two executions registered identically at the coarse stage; the difference is between quantities,
+not between runs. Both executions ran with `OMP_NUM_THREADS=1`, and nothing in the records points to
+multithreading. For B, C and D the two quantities are equal. For F the backend fitness is 0.681 and the
+two values differ more (0.864 against 0.716). The number of geometric inliers of F was not recorded.
+The same mechanism (a smaller inlier set under the 1.2 mm evaluation distance) is consistent with the
+data, but it is an inference for F and not a documented measurement. The rejections of A, F and G
+under the original policy do not depend on which quantity is used, since all three geometric values
+exceed the 0.6 mm bound.
 
 **Reference observations (supplied alignment, not operational).** A passes with no exceedance; E
 reaches a coverage of 0.792 (below 0.95), where the nominal facing fraction of the ROI is 0.763; F
@@ -245,8 +279,10 @@ Full tables and raw outputs: `docs/package_policy_evaluation.md` and
 `docs/package_policy_evaluation/`.
 
 * **Original registration weakness.** The coarse stage evaluates the RANSAC pose between two
-  independently voxel-averaged clouds and rejects it when the inlier RMSE exceeds 0.6 mm (0.5 v). This
-  is an implementation criterion that SPEC §8.5 does not define; it guards against a false consensus.
+  independently voxel-averaged clouds and rejects it when the inlier RMSE exceeds 0.6 mm (0.5 v). The
+  bound is a configured gate that guards against a false consensus; its violation is classified as
+  `NO_RANSAC_CONSENSUS` (SPEC §8.5), and its value of 0.5 voxel is an exploratory configuration choice,
+  not a specified requirement.
 * **Sampling-induced coarse residual.** At the TRUE pose the same metric is already 0.480 to 0.490
   mm (0.4 v), so the bound leaves about 0.12 mm of headroom. The downsampled points themselves lie
   only 0.044 mm (rms) from the true surface; the floor comes from the discrete voxel-centroid
@@ -315,10 +351,14 @@ resolve them: 5 of 6 accepted box poses were symmetry-equivalent (surface fit co
 orientation ambiguous, the raw displacement 27 to 47 mm). This is reported, not concealed. The
 package bevel breaks the exact symmetry but the gates do not test the bevel corner explicitly.
 
-## 11. Final seven-case outcomes (candidate policy)
+## 11. Seven-case outcomes with the candidate policy
 
 Same cases, scans, poses and seeds as section 3. Results in `results/package_demo_candidate/`
-(git-ignored); the first-execution results remain in `results/package_demo/`.
+(git-ignored); the original-policy results of section 7 remain in `results/package_demo/`. Registration
+and verdict columns below are **candidate-policy** results; the original-policy outcome of each case
+was: A, D, E, F and G rejected, B and C accepted (section 7). The candidate policy changes the
+acceptance decision only: the FPFH, RANSAC and ICP computations are unchanged, and the backend coarse
+values are identical in both result sets (section 7).
 
 | Case | Registration | Final pose error (max displacement, class) | Operational verdict | Reference verdict | Defect region (operational / reference) |
 |---|---|---|---|---|---|
@@ -332,7 +372,8 @@ Same cases, scans, poses and seeds as section 3. Results in `results/package_dem
 
 * **A to D** meet the declared requirement: correct bevel corner and a maximum displacement within the
   0.05 mm pose-error budget (largest 0.0049 mm), with verdicts equal to the references. A and D, which
-  the original policy rejected, are now accepted with the coarse RMSE 0.618 and 0.643 mm recorded.
+  the original policy rejected, are accepted by the candidate policy with the geometric-evaluation
+  coarse RMSE 0.618 and 0.643 mm recorded.
 * **G is registration-accepted but not metrology-suitable.** The alignment absorbed the large-area
   recess: the max displacement is 1.04 tolerances, the measured peak deviation 0.153 mm instead of
   0.246 mm and the region is MIXED instead of NEGATIVE. Its FAIL verdict equals the reference verdict;
@@ -367,6 +408,8 @@ Same cases, scans, poses and seeds as section 3. Results in `results/package_dem
 - The demonstration helper composes the existing production calls once more (the validation drivers
   keep theirs private); a shared helper would be a separate refactor.
 - The figures (`figure_operational.svg`, `figure_ground_truth_aligned.svg`) are well-formed SVG
-  mean-binned top-face deviation maps on one colour scale; they were not rendered visually in this
-  environment.
-- Runtime is from an unoptimized single-thread build on one machine.
+  mean-binned top-face deviation maps on one colour scale; they have not been rendered and visually
+  inspected.
+- Timings in this document (section 7) are historical measurements of an unoptimized single-thread
+  build on one machine. The Release-build timing of the production command for case A is in
+  `docs/final_system_verification.md` §7 and is not comparable.

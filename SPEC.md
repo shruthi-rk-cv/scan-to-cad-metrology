@@ -1,8 +1,8 @@
 # SPEC: Automated 3D Scan-to-CAD Inspection and Dimensional Metrology
 
-Status: Approved draft for implementation
+Status: Current specification of the implemented system
 Language: C++17
-Build: CMake (existing configuration preserved), Open3D C++ 0.19.0 (prebuilt), Eigen3, GoogleTest
+Build: CMake (existing configuration preserved), Open3D C++ 0.19.0 (prebuilt), Eigen3 (Open3D-bundled), GoogleTest
 Platform: CPU-only, WSL2 Linux
 
 Normative keywords: SHALL and MUST mean mandatory; SHOULD means recommended; MAY means optional.
@@ -20,14 +20,22 @@ The system SHALL estimate the rigid pose of a scan relative to a CAD reference m
 - Classical (non-learned) registration: FPFH features, RANSAC global registration, ICP refinement.
 - A custom Eigen-based point-to-point ICP, compared against Open3D implementations.
 - Deterministic synthetic scan generation with separately recorded ground truth.
-- Tolerance-based inspection with three verdicts (Section 9.5).
-- Outputs: JSON, CSV, coloured PLY heatmap, mandatory self-contained HTML report, optional validation plots.
+- Tolerance-based inspection with four verdicts: PASS, FAIL, INSUFFICIENT COVERAGE and INCONCLUSIVE (Section 9.5).
+- Outputs: JSON, CSV, coloured PLY heatmap, mandatory self-contained HTML report, provenance manifest, optional validation plots.
 
 ### 1.3 Out of scope
 - Learned models of any kind.
 - GPU execution, distributed execution and graphical user interfaces.
 - B-rep, STEP and IGES input.
 - Containerisation, data-versioning and experiment-tracking services. Docker, DVC, MLflow, W&B and S3 are excluded.
+
+### 1.4 Excluded or deferred features
+The following are not part of this version. Each is stated where it would otherwise be expected.
+- **Per-region tolerance overrides** are excluded. The tolerance band is global (Section 9.2); the region model they would require is not defined.
+- **Minimum-area defect filtering** is deferred. Defect candidates are filtered by point count only (Section 9.3).
+- **Deviation-statistics verdict criteria** (limits on deviation statistics that would change a verdict) are deferred. No such limits are defined or implemented; deviation statistics are reported only (Sections 9.5, 18.1).
+- A measurement-uncertainty model or guard band for manufacturing limits (Section 9.2).
+- A `validate` subcommand. Validation sweeps are run by separate executables (Section 6.9).
 
 ---
 
@@ -47,15 +55,15 @@ The system SHALL estimate the rigid pose of a scan relative to a CAD reference m
 | Estimated transform | `T_scan_to_cad_est` is the registration result. Aligned scan points are `p_cad_aligned = T_scan_to_cad_est · p_scan`. |
 | Signed deviation | Positive when the surface lies outside the material along the outward CAD normal; negative when inside. Defined only in `SIGNED` mode (Section 7). |
 | Unsigned deviation | `|d|`, the Euclidean distance to the nearest CAD surface point. Used only in `UNSIGNED_FALLBACK` mode. |
-| Normal-projected deviation (recorded 2026-11-30) | `(p − c) · n`, where `c` is the double-precision closest point on the selected CAD triangle and `n` the unit reference normal of the feature containing `c` (Section 9.1). An approximation, reported separately; it is not a point-to-mesh distance and is not interchangeable with the signed or unsigned deviation. |
-| Statistics | Mean, RMS and maximum are defined over the absolute deviation unless the field name states otherwise. Percentiles are over the absolute deviation. Definitions, populations and conventions are recorded in the clarification below. |
+| Normal-projected deviation | `(p − c) · n`, where `c` is the double-precision closest point on the selected CAD triangle and `n` the unit reference normal of the feature containing `c` (Section 9.1). An approximation, reported separately; it is not a point-to-mesh distance and is not interchangeable with the signed or unsigned deviation. |
+| Statistics | Mean, RMS and maximum are defined over the absolute deviation unless the field name states otherwise. Percentiles are over the absolute deviation. Populations and definitions follow. |
 
-**Statistics clarification (recorded 2026-11-30).**
+**Statistics.**
 - *Populations.* Statistics are computed over four separate populations that are never merged; each is reported with its count `N`, which is the denominator of every statistic of that population. `UnsignedMagnitude`: every record with a valid unsigned measurement, in both deviation modes, value `distance_mm`; sign-ambiguous records remain members. `SignedDetermined`: records whose sign state is `Determined` (`SIGNED` mode only), value the signed deviation. `NormalProjectedMagnitude`: records with a normal-projected value, value its absolute value. `NormalProjectedDirectional`: records with a normal-projected value whose sign state is `Determined`. Records absent from a population are counted and not replaced by zero; no record is removed by the size of its deviation (Section 11.1).
-- *Normal-projected statistics* are approximate (Section 2). `Determined` is a conservative eligibility criterion for the directional population, which excludes values within the Float32 ambiguity band (Section 9.1); it is not an independent proof of the accuracy of the normal projection.
+- *Normal-projected statistics* are approximate (see the table above). `Determined` is a conservative eligibility criterion for the directional population, which excludes values within the Float32 ambiguity band (Section 9.1); it is not an independent proof of the accuracy of the normal projection.
 - *Definitions.* The standard deviation is the population standard deviation (divisor `N`) of the stored values (signed values for signed populations, magnitudes for magnitude populations), zero for `N = 1`. The RMS is `sqrt(Σx²/N)`. The 95th percentile of the absolute deviation uses the nearest-rank convention: the `k`-th smallest value with `k = ⌈0.95 N⌉`, computed in integers as `k = N − ⌊N/20⌋`; it is always an observed value. Sums use ascending order of the values with compensated (Neumaier) summation and a two-pass variance, so that the statistics are bitwise invariant under permutation of the points.
 - *Empty populations* have `N = 0` and no statistic value (never NaN, Inf or zero).
-- Manufacturing-tolerance statistics and out-of-tolerance fractions are not part of this clarification.
+- Manufacturing-tolerance statistics and out-of-tolerance fractions are defined in Section 9.2.
 
 ---
 
@@ -104,7 +112,7 @@ Synthetic data follows a separate path. `sim` produces a scan and a separate sim
 - The scan unit is declared in the configuration and converted to mm.
 - The loader SHALL count the input points. Non-finite coordinates (NaN or Inf) are handled by the filtering rules in Section 11.
 
-**Clarification (recorded 2026-12-02): supported scan variants and structural checks.**
+**Supported variants and structural checks.**
 - *Supported.* Point clouds only. PLY: ASCII, binary little endian and binary big endian, with a single `vertex` element of scalar properties that includes the float properties `x`, `y` and `z`; any other element (for example `face`) or a list property is rejected. PCD: `DATA ascii` (coordinate size 4 or 8) and `DATA binary` (coordinate size 4 only), fields `x`, `y`, `z` of type `F`, every field with `COUNT 1`, `POINTS` equal to `WIDTH × HEIGHT`; `binary_compressed` is rejected. The extension must be `.ply` or `.pcd`.
 - *Structural pre-check.* Open3D 0.19.0 was observed to report success for a PLY without a `z` property (wrong coordinates), for an ASCII file with fewer points than declared (uninitialised coordinates), for a file with more points than declared (surplus dropped silently) and for a binary PCD with 8-byte coordinates (all coordinates zero). The adapter therefore parses the text header and confirms the declared layout, the presence of `x`, `y`, `z`, the exact payload size (binary) or the exact number and width of data lines (ASCII), and the equality of the declared and returned point count. A file that does not satisfy every check is an input error naming the file and the reason; no point is discarded, repaired or invented. Open3D reports failure as a boolean only, so no byte offset or line is available for a backend failure.
 - *Non-finite coordinates and point identity.* Binary PLY, PCD (ASCII and binary) and ASCII PLY `nan` preserve NaN and Inf. Open3D 0.19.0 rejects an ASCII PLY that contains `inf`; this backend limitation is reported explicitly and a binary PLY or a PCD file is to be used. The index of a point is its zero-based position in the file.
@@ -112,7 +120,15 @@ Synthetic data follows a separate path. `sim` produces a scan and a separate sim
 ### 4.3 Inspection configuration (JSON)
 Contains units, registration parameters, random seed (synthetic mode), tolerance limits, coverage parameters, defect-clustering parameters, ROI declaration, outlier-diagnostic parameters, and output options. Every field SHALL be validated on load. Unknown or out-of-range fields are errors.
 
-**Clarification (recorded 2026-12-02): configuration schema.** The configuration is a JSON document with `schema_version` 1 (any other version is an error); its fields, types and units are documented in `docs/inspection_command.md`, and `data/configs/package_demo_candidate.json` is a complete example. The loader rejects a missing or unknown field, a duplicate key, a wrong type, a non-finite or out-of-range number and a count that is not a non-negative integer, with the field path in the message; the recursion of the parser is bounded. No scientific value has a default (Sections 8.5, 9.4). The CAD unit is optional (absent: mm, Section 4.1); the scan unit and the scan source are always explicit. `scan_source` (`REAL` or `SYNTHETIC`) is declared by the configuration and is carried into the `point_source` column of `deviations.csv` and the report; it is never inferred from the file format and never taken from a ground-truth label (Section 11.3). The registration parameters are the explicit parameters of the registration components (one `voxel_size_mm` serves the preprocessing and the global stage); the numerical coordinate scale of Section 8.3 is derived from the registration inputs and is not configurable. The registration settings that Section 8.1 and the component definitions make optional (support-based exclusion cap, radius overrides) are enabled by presence. Two optional blocks are defined: `units.on_suspected_mismatch` (`WARN`, the default, or `ABORT`; Section 17) and `outlier_diagnostics` with the single field `radius_mm` (finite, greater than zero; absent means diagnostics are not configured; Section 11.5). An asymmetric tolerance band with a CAD reference that selects `UNSIGNED_FALLBACK` is a configuration error (Section 9.2). The configuration carries no seed for the scan source; the manifest records it as `null` with status `NOT_DECLARED` (Section 18.5).
+**Configuration schema.**
+- The configuration is a JSON document with `schema_version` 1 (any other version is an error). Its fields, types and units are documented in `docs/inspection_command.md`, and `data/configs/package_demo_candidate.json` is a complete example.
+- The loader rejects a missing or unknown field, a duplicate key, a wrong type, a non-finite or out-of-range number and a count that is not a non-negative integer, with the field path in the message; the recursion of the parser is bounded.
+- No scientific value has a default (Sections 8.5, 9.4). The CAD unit is optional (absent: mm, Section 4.1); the scan unit and the scan source are always explicit.
+- `scan_source` (`REAL` or `SYNTHETIC`) is declared by the configuration and is carried into the `point_source` column of `deviations.csv` and the report; it is never inferred from the file format and never taken from a ground-truth label (Section 11.3).
+- The registration parameters are the explicit parameters of the registration components (one `voxel_size_mm` serves the preprocessing and the global stage); the numerical coordinate scale of Section 8.3 is derived from the registration inputs and is not configurable. The registration settings that Section 8.1 and the component definitions make optional (support-based exclusion cap, radius overrides) are enabled by presence.
+- Two optional blocks are defined: `units.on_suspected_mismatch` (`WARN`, the default, or `ABORT`; Section 17) and `outlier_diagnostics` with the single field `radius_mm` (finite, greater than zero; absent means diagnostics are not configured; Section 11.5).
+- An asymmetric tolerance band with a CAD reference that selects `UNSIGNED_FALLBACK` is a configuration error (Section 9.2).
+- The configuration carries no seed for the scan source; the manifest records it as `null` with status `NOT_DECLARED` (Section 18.5).
 
 ---
 
@@ -122,14 +138,19 @@ Contains units, registration parameters, random seed (synthetic mode), tolerance
 
 | Artifact | Producer | Required | Content |
 |---|---|---|---|
-| `result.json` | `inspect` | Yes | Verdict, transform, registration status and metrics, deviation mode and statistics, point ledger (Section 11), coverage, defects, outlier diagnostics, parameters, versions |
-| `deviations.csv` | `inspect` | Yes | One row per **input** point, real or synthetic, with an explicit disposition (Section 11.3) |
-| `heatmap.ply` | `inspect` | Yes | Evaluated points with a finite CAD-aligned position, in CAD-aligned coordinates, with per-vertex colours (Section 18.3) |
+| `result.json` | `inspect` | Yes | Verdict, transform, registration status and metrics, deviation mode and statistics, point accounting (Section 11), coverage, defects, outlier diagnostics, parameters, versions |
+| `deviations.csv` | `inspect` | Yes, except after a registration failure | One row per **input** point, real or synthetic, with an explicit disposition (Section 11.3) |
+| `heatmap.ply` | `inspect` | Yes, except after a registration failure or when no vertex is eligible (Section 18.3) | Evaluated points with a finite CAD-aligned position, in CAD-aligned coordinates, with per-vertex colours |
 | `report.html` | `inspect` | **Yes (mandatory)** | Lightweight self-contained HTML (Section 18.4). Contains no simulator ground truth. |
-| `manifest.json` | `inspect` | Yes | Seed of the scan source if known, input file hashes, library versions, build type, thread count, command line. Contains no simulator ground truth. |
+| `manifest.json` | `inspect` | Yes | Seed of the scan source if known, input file hashes, library versions, build type, thread count, normalized command line. Contains no simulator ground truth. |
 | `simulation/ground_truth.csv` | `simulate` only | Synthetic runs | Simulator-owned ground-truth labels (Section 10.3) |
 | `simulation/simulation_manifest.json` | `simulate` only | Synthetic runs | Seed, RNG engine, `T_scan_to_cad_true`, `T_cad_to_scan_true`, sampling bounds, generation parameters |
 | Validation plots | validation executables / optional scripts | Optional | Produced by the optional Python 3 scripts under `scripts/` (Section 19) |
+
+`inspect` can publish five artifacts. They are published in this order: `deviations.csv`, `heatmap.ply`, `report.html`, `manifest.json`, `result.json`. `result.json` is the completion marker (Section 18.4).
+- A complete inspection (any verdict) publishes all five. When no heatmap vertex is eligible, `heatmap.ply` is absent and the other four are published (Section 18.3).
+- A registration failure publishes three: `report.html`, `manifest.json` and `result.json`. There is no `deviations.csv` and no `heatmap.ply`.
+- Validation harnesses and other callers without file-backed inputs publish through the same report module without `manifest.json`; the sections they cannot provide are `null` and listed in `sections_not_provided` (Section 18.5).
 
 ### 5.2 Deviation mode
 Every output that reports deviations SHALL carry `deviation_mode`, with value `SIGNED` or `UNSIGNED_FALLBACK`. The mode is selected by the eligibility checks in Section 7.
@@ -173,14 +194,18 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
 - **Responsibility:** writes JSON, CSV, PLY, HTML and the inspection manifest.
 
 ### 6.9 `cli`
-- **Responsibility:** command-line entry point with subcommands `inspect` (real or synthetic scan input), `simulate` (generate a synthetic scan and simulator-owned records), and `validate` (run validation sweeps). Of these, `simulate` and `inspect` are implemented; the parts of `inspect` that remain pending are listed in Section 22. Validation sweeps are currently run by separate validation executables built from `apps/` (Section 21), not by a `validate` subcommand.
-- **Exit codes:** distinct non-zero codes are defined in the CLI header for FAIL, INSUFFICIENT COVERAGE, INCONCLUSIVE, registration failure, input or configuration error, and internal error. PASS exits with 0.
+- **Responsibility:** command-line entry point with subcommands `inspect` (real or synthetic scan input) and `simulate` (generate a synthetic scan and simulator-owned records). Validation sweeps are run by separate validation executables built from `apps/` (Section 21); there is no `validate` subcommand. The legacy reference-surface form (no subcommand) is retained unchanged, and the top-level `--help` lists the subcommands.
+- **Exit codes:** distinct non-zero codes are defined in the CLI header (`include/cli/exit_codes.hpp`). PASS exits with 0.
 
-**Clarification (recorded 2026-12-02): the `inspect` command.**
-- *Syntax.* `scan-to-cad-metrology inspect --cad <file.stl> --scan <file.ply|file.pcd> --config <file.json> --out-dir <directory>`, with `--help` and `-h`. All four flags are required, none has a default and none may be repeated. The top-level `--help` lists the subcommands. The legacy reference-surface form (no subcommand) and `simulate` are unchanged.
-- *Flow.* Configuration, CAD reference (Section 7), scan (Section 4.2), CAD reference sampling, automatic registration, deviation, tolerance classification, defect grouping, coverage, verdict and publication of `deviations.csv`, `heatmap.ply`, `report.html` and `result.json` (Section 18.4). The output directory must exist and none of the four artifact names may exist in it; both are checked before any inspection work, and an existing file is never overwritten.
-- *Exit codes.* PASS 0; input or configuration error 2 (unreadable or invalid configuration, CAD or scan, unsupported scan format, output directory missing, artifact name already present, parameters rejected by a registration component, asymmetric tolerance in `UNSIGNED_FALLBACK` mode); FAIL 3; INSUFFICIENT COVERAGE 4; registration failure 5, with `report.html` and `result.json` published, `verdict` null and neither a PASS nor a FAIL; internal error 6, which includes a failure to publish the artifacts (Section 17): an output failure is never an inspection verdict; INCONCLUSIVE 7. **Clarification (recorded 2026-12-02): exit-code integration.** The classification of Section 8.5 decides the exit class. A mapped status and an outcome without a status (unmapped failure) are registration failures (exit 5; `report.html`, `manifest.json` and `result.json` published, `verdict` null). Rejected parameters (`InvalidParameters`) are a configuration error (exit 2); an internal failure (`InternalFailure`, an invalid transformation, a backend failure, an inconsistent stage result) is exit 6. A configuration or internal error never publishes a registration-failure report. A modified input file detected before publication (Section 18.5) is exit 2 and nothing is published.
-- *Heatmap.* The command permits a structurally valid inspection without eligible heatmap vertex (Section 18.3).
+**The `inspect` command.**
+- *Syntax.* `scan-to-cad-metrology inspect --cad <file.stl> --scan <file.ply|file.pcd> --config <file.json> --out-dir <directory>`, with `--help` and `-h`. All four flags are required, none has a default and none may be repeated.
+- *Flow.* Configuration, CAD reference (Section 7), scan (Section 4.2), unit check (Section 18.5), CAD reference sampling, automatic registration, deviation, tolerance classification, defect grouping, coverage, verdict and publication of the artifacts of Section 5.1. The output directory must exist and none of the five artifact names may exist in it; both are checked before any inspection work, and an existing file is never overwritten.
+- *Exit codes.* PASS 0; input or configuration error 2; FAIL 3; INSUFFICIENT COVERAGE 4; registration failure 5; internal error 6; INCONCLUSIVE 7.
+  - Exit 2 covers an unreadable or invalid configuration, CAD or scan, an unsupported scan format, a missing output directory, an artifact name already present, parameters rejected by a registration component (`InvalidParameters`), an asymmetric tolerance in `UNSIGNED_FALLBACK` mode, and an input file modified between hashing and publication (Section 18.5; nothing is published).
+  - Exit 5 is a registration failure: the classification of Section 8.5 decides the class, and a mapped status or an outcome without a status (unmapped failure) is a registration failure. `report.html`, `manifest.json` and `result.json` are published, `verdict` is `null`, and the result is neither a PASS nor a FAIL.
+  - Exit 6 is an internal error: an internal failure (`InternalFailure`, an invalid transformation, a backend failure, an inconsistent stage result) and a failure to publish the artifacts (Section 17). An output failure is never an inspection verdict.
+  - A configuration or internal error never publishes a registration-failure report.
+- *Heatmap.* The command permits a structurally valid inspection without an eligible heatmap vertex (Section 18.3).
 
 ### 6.10 `adapters`
 - **Responsibility:** the only location that includes Open3D headers. It exposes a deliberately small set of functions and no general abstraction layer:
@@ -188,10 +213,9 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
   - a KD-tree wrapper around `open3d::geometry::KDTreeFlann` for nearest-neighbour and radius queries, used by `registration`, `inspection` and `cad`;
   - mesh-distance queries (closest point and signed distance) through the tensor `RaycastingScene` of Open3D 0.19;
   - the Open3D reference ICP runs used in the comparison harness.
-- Float32 candidate selection (recorded 2026-11-28): The RaycastingScene closest-triangle query operates in Float32. Its selected triangle is a candidate, and the reported closest point and unsigned distance SHALL be computed in double precision on the corresponding original CAD triangle (Section 13). The backend closest point SHALL be checked against the double-precision refinement using a documented, scale-aware numerical consistency allowance independent of manufacturing tolerances (Section 12). The allowance uses 16 × Float32 machine epsilon × the maximum of the mesh coordinate scale and the query-point infinity norm. This allowance is a consistency safeguard, not a bound on global nearest-surface accuracy. Float32 candidate selection may select a different triangle, particularly near ties.
+- **Float32 candidate selection.** The `RaycastingScene` closest-triangle query operates in Float32. Its selected triangle is a candidate, and the reported closest point and unsigned distance SHALL be computed in double precision on the corresponding original CAD triangle (Section 13). The backend closest point SHALL be checked against the double-precision refinement using a documented, scale-aware numerical consistency allowance independent of manufacturing tolerances (Section 12). The allowance uses 16 × Float32 machine epsilon × the maximum of the mesh coordinate scale and the query-point infinity norm. This allowance is a consistency safeguard, not a bound on global nearest-surface accuracy. Float32 candidate selection may select a different triangle, particularly near ties.
+- **Radius query.** The KD-tree wrapper offers a radius query that returns the zero-based indices, in ascending order, of every indexed point whose squared distance to the query, computed in double as `dx² + dy² + dz²`, does not exceed `r²` (inclusive boundary). The Open3D 0.19 radius search was observed to exclude points exactly on the boundary, so the backend is queried with a radius enlarged by a relative margin of 16 × double machine epsilon and the candidates are filtered exactly in double; the filter alone decides membership. The margin is a numerical allowance independent of every manufacturing tolerance (Section 12). A radius is supported when it is finite, `r²` is a normal positive double and the enlarged `r²` is finite; any other radius, a non-finite query or an unbuilt index is an error. Completeness relies on the backend returning every point below the enlarged radius; it is verified against a brute-force reference on the tested inputs and is not proven for every input. The backend enumeration order does not influence the result.
 - Project types cross the adapter boundary as Eigen types and plain arrays.
-
-**Clarification (recorded 2026-11-30): radius query.** The KD-tree wrapper offers a radius query that returns the zero-based indices, in ascending order, of every indexed point whose squared distance to the query, computed in double as `dx² + dy² + dz²`, does not exceed `r²` (inclusive boundary). The Open3D 0.19 radius search was observed to exclude points exactly on the boundary, so the backend is queried with a radius enlarged by a relative margin of 16 × double machine epsilon and the candidates are filtered exactly in double; the filter alone decides membership. The margin is a numerical allowance independent of every manufacturing tolerance (Section 12). A radius is supported when it is finite, `r²` is a normal positive double and the enlarged `r²` is finite; any other radius, a non-finite query or an unbuilt index is an error. Completeness relies on the backend returning every point below the enlarged radius; it is verified against a brute-force reference on the tested inputs and is not proven for every input. The backend enumeration order does not influence the result.
 
 ---
 
@@ -209,17 +233,16 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
    - the mesh is orientation-consistent;
    - the mesh has no self-intersections;
    - outward orientation is confirmed: the enclosed volume `V = (1/6) Σ det(v₀, v₁, v₂)` over outward-oriented triangles is positive;
-   - the shell structure is a single closed shell. Disconnected shells and nested shells (for example an internal cavity) are NOT eligible in this version, because the single-shell sign convention of Section 2 does not define the sign for points inside a nested or additional shell.
+   - the shell structure is a single closed shell. Disconnected shells and nested shells (for example an internal cavity) are NOT eligible, because the single-shell sign convention of Section 2 does not define the sign for points inside a nested or additional shell. With exactly one closed shell, nesting between shells is inapplicable; a mesh with more than one shell is not eligible, nested or not.
 4. Verify the sign convention numerically before use: a fixed set of reference points inside and outside the mesh (determined from the closed-shell volume test) MUST receive the expected sign from the signed-distance query. Failure of this check makes the mode ineligible.
 5. Otherwise the mode is `UNSIGNED_FALLBACK`, which is **explicitly labelled**. The mode, its reason and every failed check are written to `result.json`, `manifest.json` and the HTML banner, and a warning is recorded. The mode is carried in the CSV by the `deviation_mode` column of every row (Section 11.3); the CSV has no metadata lines.
 6. Sample reference points on the surface, area-weighted, recording face index and barycentric coordinates.
 
 In `UNSIGNED_FALLBACK` mode, signed deviations are not reported, and tolerance evaluation uses only the absolute limit `|d| ≤ t` (Section 9.2). If validity cannot be established for any reason (including failure to run the self-intersection or sign checks), the mode SHALL be `UNSIGNED_FALLBACK`, never `SIGNED`.
 
-**Clarifications (recorded 2026-11-30).**
-- *Shell nesting.* With exactly one closed shell, nesting between shells is inapplicable under the single-shell restriction of step 3; a mesh with more than one shell is not eligible, nested or not.
-- *Sign method.* The sign of a measurement is `sign((p − c) · n)`, where `c` is the double-precision closest point on the selected triangle and `n` the angle-weighted pseudonormal of the feature containing `c`: the face normal in a triangle interior, the normalised sum of the two adjacent face normals on an edge, and the normalised sum over incident triangles of the corner angle times the face normal at a vertex. The corner angle is computed as `atan2(|e₁ × e₂|, e₁ · e₂)`. This sign is correct for the true global closest point of a closed, consistently outward-oriented manifold surface. Because the selected triangle is a Float32 candidate (Section 6.10), the method does not guarantee a correct sign for every point.
-- *Numerical sign verification (step 4).* Let `K = min(8, T)` for `T` triangles. The reference triangles are those with indices `⌊k·T/K⌋`, `k = 0 … K−1`. For each, `c` is the centroid, `n` the outward unit normal and `r` the minimum double-precision distance from `c` to every other triangle; `r` SHALL be finite and positive. The probes `c + (r/2)·n` (expected outside) and `c − (r/2)·n` (expected inside) SHALL receive a determined sign of the expected side from the same measurement and sign classification used for scan points. Any failure, including an ambiguous probe, makes the mode `UNSIGNED_FALLBACK` with the failed check recorded. `K` and the factor `1/2` are construction conventions, not numerical tolerances. The probes are a numerical sanity check, not an exhaustive verification of the sign convention and not a proof of global accuracy.
+**Sign method.** The sign of a measurement is `sign((p − c) · n)`, where `c` is the double-precision closest point on the selected triangle and `n` the angle-weighted pseudonormal of the feature containing `c`: the face normal in a triangle interior, the normalised sum of the two adjacent face normals on an edge, and the normalised sum over incident triangles of the corner angle times the face normal at a vertex. The corner angle is computed as `atan2(|e₁ × e₂|, e₁ · e₂)`. This sign is correct for the true global closest point of a closed, consistently outward-oriented manifold surface. Because the selected triangle is a Float32 candidate (Section 6.10), the method does not guarantee a correct sign for every point.
+
+**Numerical sign verification (step 4).** Let `K = min(8, T)` for `T` triangles. The reference triangles are those with indices `⌊k·T/K⌋`, `k = 0 … K−1`. For each, `c` is the centroid, `n` the outward unit normal and `r` the minimum double-precision distance from `c` to every other triangle; `r` SHALL be finite and positive. The probes `c + (r/2)·n` (expected outside) and `c − (r/2)·n` (expected inside) SHALL receive a determined sign of the expected side from the same measurement and sign classification used for scan points. Any failure, including an ambiguous probe, makes the mode `UNSIGNED_FALLBACK` with the failed check recorded. `K` and the factor `1/2` are construction conventions, not numerical tolerances. The probes are a numerical sanity check, not an exhaustive verification of the sign convention and not a proof of global accuracy.
 
 ---
 
@@ -232,6 +255,8 @@ In `UNSIGNED_FALLBACK` mode, signed deviations are not reported, and tolerance e
 4. RANSAC global registration on feature correspondences (max correspondence distance, iterations, confidence, edge-length checker settings), with scan as source and CAD as target.
 5. ICP refinement from the RANSAC estimate, with scan as source and CAD as target.
 
+All radii and thresholds are defined as documented multiples of `v` and are overridable in the configuration. The returned transform is `T_scan_to_cad_est` (Section 2). A test verifies the direction: a synthetic scan generated with `T_cad_to_scan_true` must yield an estimate that recovers `T_scan_to_cad_true` within the fixture tolerances of Section 15.1.
+
 **Optional registration-only support-based exclusion.** By default a downsampled scan point without sufficient neighbourhood support (fewer than 3 neighbours, or a neighbourhood of numerical rank below 2) fails preprocessing as `InsufficientGeometry`. A configuration MAY enable exclusion of such points from the scan-side registration working cloud only; the CAD reference cloud always uses the strict policy. When enabled:
 - Support is evaluated for all points of the current retained working cloud and every unsupported point is removed simultaneously; support is then recomputed on the retained cloud. A pass that removes no point ends the process, and every earlier pass removes at least one point.
 - The cumulative exclusion fraction is `excluded / downsampled_scan_count`, where the denominator is the count after voxel downsampling and before any exclusion. It is not a raw-scan outlier percentage. A configured cap bounds it; a fraction equal to the cap is permitted, and a cap outside `[0, 1)` is a configuration error. The cap is a configuration value, not a validated threshold.
@@ -239,9 +264,7 @@ In `UNSIGNED_FALLBACK` mode, signed deviations are not reported, and tolerance e
 - The original scan is not modified. ICP refinement (step 5), the final registration quality assessment and the inspection use the original full-resolution scan, and the denominators of the final quality checks are unchanged.
 - Excluded points are voxel means of the working cloud. They are reported as registration diagnostics (downsampled count, excluded count, retained count, exclusion fraction, number of passes) and are not ledger dispositions (Section 11.2).
 
-**Clarification (recorded 2026-12-02): finite-only registration working cloud.** The registration components reject non-finite coordinates. The inspection workflow therefore passes registration a registration-only copy of the scan that holds the finite points in their original order. The original scan, its point indices and its point count remain the input of the deviation, tolerance, defect, coverage, verdict and report stages, so every input point keeps its ledger disposition (Section 11.2). The number of points excluded from the registration copy is recorded in the outcome and, when positive, as a report warning; it is not a ledger disposition. A scan without a finite point is registered as an empty cloud and yields a registration failure (Section 8.5, `verdict: null`), never a successful inspection. The registration algorithms and their input checks are unchanged.
-
-All radii and thresholds are defined as documented multiples of `v` and are overridable in the configuration. The returned transform is `T_scan_to_cad_est` (Section 2). A test verifies the direction: a synthetic scan generated with `T_cad_to_scan_true` must yield an estimate that recovers `T_scan_to_cad_true` within the fixture tolerances of Section 15.1.
+**Finite-only registration working cloud.** The registration components reject non-finite coordinates. The inspection workflow therefore passes registration a registration-only copy of the scan that holds the finite points in their original order. The original scan, its point indices and its point count remain the input of the deviation, tolerance, defect, coverage, verdict and report stages, so every input point keeps its ledger disposition (Section 11.2). The number of points excluded from the registration copy is recorded in the outcome and, when positive, as a report warning; it is not a ledger disposition. A scan without a finite point is registered as an empty cloud and yields a registration failure (Section 8.5, `verdict: null`), never a successful inspection. The registration algorithms and their input checks are unchanged.
 
 ### 8.2 Custom point-to-point ICP (Eigen)
 - Source is the scan, target is the CAD reference samples.
@@ -264,7 +287,7 @@ Given matched point sets (source centred on its mean, target centred on its mean
 
 ### 8.4 Open3D comparison
 - Open3D point-to-point ICP is run through `adapters/` on identical inputs (scan source, CAD target, identical initial pose, identical correspondence distance).
-- **Fixed-iteration protocol:** the comparison runs both implementations for exactly `N` iterations with no early termination. For Open3D, the relative-fitness and relative-RMSE convergence criteria are set to zero so that the maximum-iteration count governs; this behaviour is verified during implementation, and where it cannot be enforced the comparison uses repeated single-iteration calls.
+- **Fixed-iteration protocol:** the comparison runs both implementations for exactly `N` iterations with no early termination. For Open3D, the relative-fitness and relative-RMSE convergence criteria are set to zero so that the maximum-iteration count governs; where this cannot be enforced the comparison uses repeated single-iteration calls.
 - Metrics compared: rotation increment angle (rad), translation increment norm (mm), final RMSE (mm), and runtime (reported only).
 - Comparison tolerances are fixture-specific, documented in the test source, and derived from observed double-precision agreement on the fixture. No general formula is imposed.
 - Open3D point-to-plane ICP MAY be reported as a reference, without a pass/fail comparison.
@@ -274,18 +297,18 @@ Registration produces one of the following statuses. **Any status other than `SU
 
 | Status | Condition |
 |---|---|
-| `SUCCESS` | RANSAC and ICP complete; the ICP stopping rule (Section 8.2) is met; final fitness is at least the configured floor; final inlier RMSE is within the configured bound; all values are finite |
-| `NO_FEATURE_CORRESPONDENCES` | Too few feature matches to run RANSAC |
-| `NO_RANSAC_CONSENSUS` | RANSAC returns no valid transform, or fitness is below the configured floor |
-| `ESTIMATOR_DEGENERATE` | Kabsch degeneracy error (Section 8.3), including rank-deficient configurations |
+| `SUCCESS` | RANSAC and ICP complete; the coarse geometric evaluation passes; the ICP stopping rule (Section 8.2) is met; the final assessment passes (fitness at least the configured floor, inlier RMSE within the configured bound); all values are finite |
+| `NO_FEATURE_CORRESPONDENCES` | Too few mutual feature matches to run RANSAC |
+| `NO_RANSAC_CONSENSUS` | RANSAC returns no valid transform, or the coarse geometric evaluation of its result fails: fitness below the configured floor, too few geometric correspondences, or coarse inlier RMSE above the configured bound |
+| `ESTIMATOR_DEGENERATE` | Kabsch degeneracy error (Section 8.3), including rank-deficient configurations, in the global or the ICP stage |
 | `ICP_NOT_CONVERGED` | The maximum iteration count is reached before the stopping rule (Section 8.2) is met |
-| `ICP_QUALITY_FAILED` | Stopping rule met, but final fitness or inlier RMSE fails its check |
+| `ICP_QUALITY_FAILED` | Stopping rule met, but final fitness or inlier RMSE fails its check (in the ICP stage or the final assessment) |
 | `ICP_DIVERGED` | ICP RMSE increases beyond the configured tolerance, or the transform leaves configured bounds |
 | `NON_FINITE` | NaN or Inf encountered in any transform or metric |
 
-**Clarification (recorded 2026-12-02): mapping of component outcomes.** The component outcome, stage and reason are always reported beside the status (`stage_outcome`, `status_reason`, `failed_component`).
+The component outcome, stage and reason are always reported beside the status (`stage_outcome`, `status_reason`, `failed_component`). The mapping of component outcomes to statuses and exit classes is:
 
-| Component outcome | Status |
+| Component outcome | Status or class |
 |---|---|
 | Global `InsufficientFeatureCorrespondences` | `NO_FEATURE_CORRESPONDENCES` |
 | Global `NoConsensus`, `FitnessBelowFloor`, `InsufficientGeometricCorrespondences`, `RmseAboveBound` (reason: inlier RMSE above the configured bound) | `NO_RANSAC_CONSENSUS` |
@@ -294,18 +317,16 @@ Registration produces one of the following statuses. **Any status other than `SU
 | ICP `Diverged` | `ICP_DIVERGED` |
 | ICP or final-assessment quality failure (`QualityFailed`; final `FitnessBelowFloor`, `RmseAboveBound`) | `ICP_QUALITY_FAILED` |
 | Any `NonFinite` outcome | `NON_FINITE` |
-| Preprocessing `InvalidInput`, `InsufficientGeometry` and `InvalidNormals`; auto-registration `InvalidInput` (empty registration cloud); ICP `InsufficientCorrespondences`; `TargetNormalsFailed` | none: unmapped registration failure, `spec_status` null, category `UNMAPPED_REGISTRATION_FAILURE` |
-| `InvalidParameters` | configuration error (exit 2) |
-| `InternalFailure`, `InvalidTransformation`, `BackendFailure`, `InvalidDescriptors`, `InconsistentWithLocal`, `NonFiniteInput` (non-finite point reaching registration), global or ICP `InvalidInput`, final assessment `NotRun`, and a Success stage inside a failed pipeline | internal error (exit 6) |
+| Preprocessing `InvalidInput`, `InsufficientGeometry` and `InvalidNormals`; auto-registration `InvalidInput` (empty registration cloud); ICP `InsufficientCorrespondences`; `TargetNormalsFailed` | none: unmapped registration failure, `spec_status` null, category `UNMAPPED_REGISTRATION_FAILURE`; exit 5 |
+| `InvalidParameters` | configuration error; exit 2 |
+| `InternalFailure`, `InvalidTransformation`, `BackendFailure`, `InvalidDescriptors`, `InconsistentWithLocal`, `NonFiniteInput` (non-finite point reaching registration), global or ICP `InvalidInput`, final assessment `NotRun`, and a Success stage inside a failed pipeline | internal error; exit 6 |
 
-The authoritative table is `src/registration/registration_status.cpp`; `tests/registration/test_registration_status.cpp` covers every enumerator, and the component fixtures assert the classification of each failure they produce. No status is invented for an outcome the table above leaves unmapped.
+The authoritative table is `src/registration/registration_status.cpp`; `tests/registration/test_registration_status.cpp` covers every enumerator, and the component fixtures assert the classification of each failure they produce. No status is invented for an outcome the table leaves unmapped. In particular, a preprocessing failure of kind `InsufficientGeometry` (including a failure caused by exceeding the exclusion cap of Section 8.1) has no dedicated status; it is a registration failure, produces no inspection verdict (`verdict: null`), and is reported with its stage and message.
 
-A preprocessing failure of kind `InsufficientGeometry` (including a failure caused by exceeding the exclusion cap of Section 8.1) has no dedicated status in this table; it is a registration failure, produces no inspection verdict (`verdict: null`), and is reported with its stage and message. No status is added for it.
-
-Fitness floors, RMSE bounds, `τ_rot`, `τ_trans`, `τ_rel`, `τ_abs` and transform bounds are configuration values, not constants in code. The `ICP_MAX_ITERATIONS` status is superseded by `ICP_NOT_CONVERGED`, which is always a failure.
+Fitness floors, RMSE bounds, `τ_rot`, `τ_trans`, `τ_rel`, `τ_abs` and transform bounds are configuration values, not constants in code. The former `ICP_MAX_ITERATIONS` status is superseded by `ICP_NOT_CONVERGED`, which is always a failure.
 
 ### 8.6 Convergence scope
-The implementation does **not** guarantee that ICP converges to the globally correct transform. A local method such as ICP can converge to a wrong local minimum. The specification requires only that the registration status honestly reports what was obtained, and that convergence behaviour is measured empirically (Section 16.2).
+The implementation does **not** guarantee that ICP converges to the globally correct transform. A local method such as ICP can converge to a wrong local minimum. The specification requires only that the registration status honestly reports what was obtained, and that convergence behaviour is measured empirically (Section 16.2). Registration acceptance (`SUCCESS`) establishes that the configured quality gates were met; it does not establish that the pose is correct or suitable for a given tolerance.
 
 ---
 
@@ -314,35 +335,30 @@ The implementation does **not** guarantee that ICP converges to the globally cor
 ### 9.1 Deviation
 For each aligned evaluated point, compute the distance to the CAD surface using the mesh-distance queries of `adapters/`. In `SIGNED` mode, the sign follows Section 2. In `UNSIGNED_FALLBACK` mode, only `|d|` is computed. The index of the closest CAD face is recorded.
 
-**Clarifications (recorded 2026-11-30).**
 - *Magnitude.* In `SIGNED` mode the magnitude of a signed deviation is the double-precision unsigned distance of the selected triangle; only the sign is added.
-- *Per-point sign states.* Every valid unsigned measurement is `NotAttempted` in `UNSIGNED_FALLBACK` mode, and `Determined` or `Ambiguous` in `SIGNED` mode; a record without a valid unsigned measurement has no sign state to determine. A distance of exactly zero is `OnSurface` with a signed value of zero. A nonzero distance not exceeding the scale-aware Float32 allowance of Section 6.10, an undefined reference normal, or a non-finite or exactly zero `(p − c) · n` is `Ambiguous`: the unsigned measurement is kept, no signed value is reported, and the value is never reported as zero. The allowance is used here as a conservative engineering policy. A point beyond it is not thereby guaranteed to have a correctly selected nearest feature or a correct sign. How tolerance evaluation treats ambiguous points is not specified by this clarification.
+- *Per-point sign states.* Every valid unsigned measurement is `NotAttempted` in `UNSIGNED_FALLBACK` mode, and `Determined` or `Ambiguous` in `SIGNED` mode; a record without a valid unsigned measurement has no sign state to determine. A distance of exactly zero is `OnSurface` with a signed value of zero. A nonzero distance not exceeding the scale-aware Float32 allowance of Section 6.10, an undefined reference normal, or a non-finite or exactly zero `(p − c) · n` is `Ambiguous`: the unsigned measurement is kept, no signed value is reported, and the value is never reported as zero. The allowance is used here as a conservative engineering policy. A point beyond it is not thereby guaranteed to have a correctly selected nearest feature or a correct sign. The treatment of ambiguous points in tolerance evaluation is defined in Section 9.2.
 - *Normal-projected deviation.* Where the reference normals are available (closed, consistently outward-oriented mesh), the normal-projected deviation `(p − c) · n` of Section 2 MAY be reported separately, with the source of `n` (face, edge or vertex). It equals the signed distance for a closest point in a triangle interior and has a smaller magnitude at edges and vertices. When the normal is undefined or orientation is not established, no value is reported; it is never reported as zero. It is not a tolerance quantity of Section 9.2.
 
 ### 9.2 Tolerance limits
-Manufacturing tolerance is a general two-sided band `[-t_minus, +t_plus]` in mm, with `t_minus ≥ 0` and `t_plus ≥ 0`. The band is symmetric only when `t_minus = t_plus`. The configuration accepts any non-negative pair, and may define per-region overrides.
+Manufacturing tolerance is a general two-sided band `[-t_minus, +t_plus]` in mm, with `t_minus ≥ 0` and `t_plus ≥ 0`. The band is symmetric only when `t_minus = t_plus`. The configuration accepts any non-negative pair. The band is global: per-region overrides are not supported (Section 1.4).
 
 - A point is out of tolerance if `d < -t_minus` or `d > +t_plus` (`SIGNED` mode).
 - In `UNSIGNED_FALLBACK` mode, only a single absolute limit `|d| ≤ t` is accepted. Asymmetric limits are a configuration error in this mode.
 - **Every evaluated point is subject to tolerance evaluation.** No deviation-based filter removes points before tolerance evaluation (Section 11.1).
-
-**Clarifications (recorded 2026-11-30).**
 - *Band and boundaries.* The limits `t_minus` and `t_plus` are explicit finite values in mm with no default; zero is permitted. Boundaries are inclusive: a point is within tolerance if and only if `-t_minus ≤ d ≤ +t_plus`. Comparisons are exact in double precision; no numerical allowance, guard band or measurement-uncertainty model is applied to a manufacturing limit, and none is defined by this specification. The tolerance quantity is the double-precision unsigned distance of the selected triangle or its signed counterpart (Section 9.1); the normal-projected deviation is never used. The Float32 candidate-selection caveat of Section 6.10 applies to the classification.
 - *Ambiguous sign.* For a valid unsigned measurement whose sign is not usable (`Ambiguous` in `SIGNED` mode, `NotAttempted` in `UNSIGNED_FALLBACK` mode), the signed value is one of `+a` and `-a`, with `a` the unsigned magnitude, and no sign is fabricated. With `m = min(t_minus, t_plus)` and `M = max(t_minus, t_plus)`: `a ≤ m` is within tolerance, `a > M` is out of tolerance, and otherwise the classification is `Indeterminate`. For a symmetric band this reduces to `a ≤ t` and is never `Indeterminate`.
 - *Unavailable classifications.* A `query_failed` point and a non-finite point carry no measurement and receive no classification; an `Indeterminate` point has a measurement but no classification. Each is retained in the ledger, is never counted as compliant and is never replaced by a zero deviation. The `in_tolerance` field of Section 11.3 is empty for each of them.
 - *Out-of-tolerance fraction.* The fraction is `out_of_tolerance / classified`, where `classified = in_tolerance + out_of_tolerance`; it is absent when `classified = 0`. It describes the classified scan points only: it is not a fraction of defective CAD surface area and not a statement about the entire physical component. Unavailable and `Indeterminate` points are reported beside it and are in neither its numerator nor its denominator. The counts precede ROI exclusion (Section 11.2).
-- *Verdict.* A later verdict stage SHALL NOT treat unavailable or indeterminate classifications as compliant and SHALL NOT produce an unsupported PASS while required inspection-region measurements remain unresolved. Which points are required, the role of points outside the inspection region and the interaction with coverage are defined with the ROI and coverage policies (Sections 9.4, 9.5) and are not decided here.
-- *Per-region overrides.* Optional per-region overrides are not implemented; the region model is not defined by this specification.
+- *Verdict.* The verdict stage SHALL NOT treat unavailable or indeterminate classifications as compliant and SHALL NOT produce a PASS while required inspection-region measurements remain unresolved (Section 9.5). Which points are required is defined with the ROI and coverage policies (Section 9.4).
 
 ### 9.3 Defects
 - Out-of-tolerance evaluated points are grouped into connected components by neighbour distance (threshold configured; KD-tree from `adapters/`).
-- Components below the configured minimum point count or minimum area are discarded.
+- Components below the configured minimum point count are discarded. Minimum-area filtering is deferred (Section 1.4).
 - Each retained component is a **defect candidate** with centroid, bounding box, point count, peak and mean deviation. In `SIGNED` mode it also carries a sign: positive for over-material (bump), negative for under-material (dent).
 
-**Clarifications (recorded 2026-11-30).**
 - *Grouping space and adjacency.* The candidates are the evaluated points classified `OutOfTolerance` (Section 9.2). Grouping uses the closest CAD correspondence of each measurement, the nominal-surface footprint of the exceedance, not the aligned scan position. Two candidates are adjacent when the squared distance between their correspondences does not exceed the configured neighbour radius squared (inclusive, Section 6.10). Components are the connected components of this relation (single linkage). The neighbour radius in mm has no default and is independent of the manufacturing tolerance and of the coverage support radius (Section 12).
 - *Identifiers and membership.* Regions are listed by increasing smallest original scan index and identified by their zero-based rank; members are listed by ascending original scan index. Membership does not depend on the backend neighbour enumeration order. No invariance under arbitrary reordering of the scan is claimed.
-- *Minimum support and "discarded".* A component is accepted as a defect candidate when its point count is at least the configured minimum (an integer ≥ 1, no default). "Discarded" means not accepted as a defect candidate: the members keep their `OutOfTolerance` classification, remain in the accounting as isolated (one point) or undersupported (several points) exceedances and are never labelled sensor noise, because small point support does not prove that a physical defect is absent. Minimum-area filtering is deferred: neither the point count, the bounding box nor the point density is a measured defect area, and no area estimate is defined by this specification.
+- *Minimum support and "discarded".* A component is accepted as a defect candidate when its point count is at least the configured minimum (an integer ≥ 1, no default). "Discarded" means not accepted as a defect candidate: the members keep their `OutOfTolerance` classification, remain in the accounting as isolated (one point) or undersupported (several points) exceedances and are never labelled sensor noise, because small point support does not prove that a physical defect is absent. Neither the point count, the bounding box nor the point density is a measured defect area, and no area estimate is defined by this specification.
 - *Descriptors.* Each accepted region carries its member indices, point count, the centroid and axis-aligned bounding box of its CAD correspondences, the peak and mean unsigned deviation (peak ties resolved to the smallest scan index), the peak point index, the signed extrema of the members with a determined sign, and the counts of determined, ambiguous and not-attempted signs. The direction (`Positive`, `Negative`, `Mixed`, `Undetermined`) is derived from the determined members only and does not imply that ambiguous members share it. In `UNSIGNED_FALLBACK` mode the direction is `Undetermined`.
 - *Accounting.* `out_of_tolerance = points in accepted regions + isolated + undersupported`, counted inside the ROI.
 - *Limitations.* Euclidean proximity can merge nearby but distinct surfaces, single linkage can chain sparse points, a defect sampled by fewer points than the minimum is not accepted, and a projected outlier can start or join a region (no deviation-based exclusion is permitted, Section 11.1).
@@ -356,8 +372,7 @@ Coverage is an **area-weighted** fraction of the CAD reference surface:
 - "Evaluated points" are the points of the ledger (Section 11.2) with `evaluated` status. Coverage therefore depends only on non-finite removal and the declared ROI, and is **independent of any outlier diagnostic** (Section 11.5).
 - Coverage is computed only after registration success (Section 8.5).
 
-**Clarifications (recorded 2026-11-30).**
-- *ROI model.* The ROI is optional. When absent, the entire CAD surface is the required inspection surface. When present it is a closed axis-aligned box in the CAD frame with finite bounds and `min ≤ max` on every axis, inclusive. Membership describes the nominal CAD surface and is evaluated at the closest CAD correspondence of a valid measurement, not at the aligned scan position, because a defect displaces the aligned position and could otherwise be excluded by its own displacement. Non-finite scan points are excluded first (Section 11.2). A point whose measurement query failed has no verified correspondence; its membership cannot be established, so it is conservatively retained as an unresolved evaluated point. A failed query whose true correspondence lies outside the ROI therefore still counts and can block PASS. Per-region tolerance overrides are not supported.
+- *ROI model.* The ROI is optional. When absent, the entire CAD surface is the required inspection surface. When present it is a closed axis-aligned box in the CAD frame with finite bounds and `min ≤ max` on every axis, inclusive. Membership describes the nominal CAD surface and is evaluated at the closest CAD correspondence of a valid measurement, not at the aligned scan position, because a defect displaces the aligned position and could otherwise be excluded by its own displacement. Non-finite scan points are excluded first (Section 11.2). A point whose measurement query failed has no verified correspondence; its membership cannot be established, so it is conservatively retained as an unresolved evaluated point. A failed query whose true correspondence lies outside the ROI therefore still counts and can block PASS.
 - *Reference samples and denominator.* The reference samples are drawn with the deterministic area-weighted sampler of Section 6.3 with a configured sample count and seed. They have equal weight, so the area-weighted fraction of this section equals the fraction of samples. The required surface consists of the samples inside the ROI.
 - *Support.* The "evaluated points" that support a sample are the evaluated points with a valid measurement, taken at their closest CAD correspondence, independently of tolerance classification and sign availability: a defective surface that was measured is observed. Points without a valid measurement support nothing. No deviation-based exclusion and no outlier-distance gate is applied. A sample is supported when at least `N` support points lie within `r` of it (inclusive, Section 6.10), and coverage is the supported fraction of the required samples. `N` (an integer ≥ 1), `r` (mm, finite, positive) and the minimum coverage fraction (in (0, 1]) are configuration without defaults and are independent of the manufacturing tolerance and of the defect-clustering radius. A coverage equal to the minimum is sufficient.
 - *Undefined and degenerate coverage.* No reference sample inside the ROI makes the coverage undefined (reported as absent, never as complete coverage). An empty evaluated population or the absence of valid measurements gives a coverage of zero. Each is insufficient coverage. The samples inside the ROI that are not supported are reported as unobserved; a missing observation is not a defect and creates no defect region.
@@ -366,20 +381,19 @@ Coverage is an **area-weighted** fraction of the CAD reference surface:
 ### 9.5 Verdicts
 Verdict precedence:
 1. **INSUFFICIENT COVERAGE:** coverage below the configured minimum. Deviation statistics are still reported and flagged as not representative.
-2. **FAIL:** coverage sufficient, and at least one defect candidate is out of tolerance, or deviation statistics exceed configured limits.
+2. **FAIL:** coverage sufficient, and at least one defect candidate is out of tolerance. (Limits on deviation statistics as a further FAIL criterion are deferred, Section 1.4.)
 3. **INCONCLUSIVE:** coverage sufficient, no accepted defect candidate, and at least one unresolved required measurement: an out-of-tolerance point not accepted into a defect candidate, a point whose measurement query failed, or an `Indeterminate` classification.
 4. **PASS:** coverage sufficient, at least one valid measurement inside the ROI, and no out-of-tolerance, query-failed or `Indeterminate` evaluated point.
 
-A registration failure (Section 8.5) is handled before verdict assignment. If registration has not succeeded, no verdict is issued, and `verdict` is `null` in `result.json`. No PASS or FAIL verdict may be derived from a failed registration.
+A registration failure (Section 8.5) is handled before verdict assignment. If registration has not succeeded, no verdict is issued, and `verdict` is `null` in `result.json`. No PASS or FAIL verdict may be derived from a failed registration. The verdict stage receives only whether registration reached `SUCCESS`; it defines no mapping from component outcomes to statuses.
 
-**Clarifications (recorded 2026-11-30).**
 - *Fourth verdict.* `INCONCLUSIVE` closes a gap: an out-of-tolerance point outside every accepted defect candidate is neither a PASS (out-of-tolerance evaluated points exist) nor a FAIL (no defect candidate), and unresolved measurements must not yield a PASS (Section 9.2). It is exit-code distinct (Section 6.9) and is a possible value of `verdict` in `result.json` (Section 18.1).
-- *Precedence.* A registration failure gives no verdict (`null`); a structural or configuration error is an error and gives no verdict; then INSUFFICIENT COVERAGE, FAIL, INCONCLUSIVE and PASS in the order above. Every applicable diagnostic reason is retained whatever the verdict: a confirmed defect found while coverage is insufficient remains reported, although the verdict is INSUFFICIENT COVERAGE. A confirmed defect does not establish FAIL when coverage is insufficient; this precedence is deliberate and unchanged.
+- *Precedence.* A registration failure gives no verdict (`null`); a structural or configuration error is an error and gives no verdict; then INSUFFICIENT COVERAGE, FAIL, INCONCLUSIVE and PASS in the order above. Every applicable diagnostic reason is retained whatever the verdict: a confirmed defect found while coverage is insufficient remains reported, although the verdict is INSUFFICIENT COVERAGE. A confirmed defect does not establish FAIL when coverage is insufficient; this precedence is deliberate.
 - *Minimum support.* Raising the minimum region support can change FAIL to INCONCLUSIVE but never an unresolved exceedance to PASS. Lowering it to 1 makes a single out-of-tolerance point a defect candidate.
 - *Unresolved points.* Any out-of-tolerance, query-failed or `Indeterminate` evaluated point blocks PASS; no tolerated count is defined. Points outside the ROI are not required measurements and do not affect the verdict beyond the ledger.
 - *Unsigned fallback.* PASS and FAIL remain possible in `UNSIGNED_FALLBACK` mode; the symmetric-band restriction of Section 9.2 excludes `Indeterminate` classifications there, and the verdict carries the deviation mode.
-- *Deferred.* The optional deviation-statistics limits of item 2 are deferred: no concrete configured limits are defined, and none is implemented. No measurement-uncertainty model or guard band is applied.
-- *Registration.* The verdict stage receives only whether registration reached `SUCCESS` (Section 8.5); it defines no mapping from component outcomes to statuses.
+- *No measurement-uncertainty model or guard band is applied.*
+- *Zero incorrect PASS verdicts is not zero missed detections.* An unresolved defect yields INCONCLUSIVE or INSUFFICIENT COVERAGE, which are not detections. Validation reports state both counts separately (Section 16.1).
 
 ### 9.6 Verdict fixtures
 Deterministic, documented fixtures SHALL exist for each of the four verdicts.
@@ -448,24 +462,21 @@ Rules are evaluated in the fixed order listed in Section 11.1. A point excluded 
 
 Invariant: `input_points = excluded_non_finite + excluded_outside_roi + evaluated`. The writer checks this invariant, and a violation is an internal error that prevents output.
 
-**Clarification (recorded 2026-11-30).** Attempted evaluation is distinct from a successful measurement. `evaluated = measured + query_failed`: `measured` points have a valid unsigned measurement; `query_failed` points are finite, were evaluated, and have no verified measurement (for example a transformed point that is not representable in Float32, no usable backend candidate, or a failed consistency check of Section 6.10). A `query_failed` point remains in the ledger and in the output files with an explicit measurement status, carries no measurement, is never reported as a zero deviation and receives no tolerance classification. How such a point enters tolerance evaluation and the verdict is defined with the tolerance evaluation and is not specified here. The deviation stage checks `input_points = excluded_non_finite + query_failed + measured` before ROI exclusion, which is a later disposition (Section 11.2).
-
-Registration working-cloud exclusion (Section 8.1) is not a ledger disposition. It acts on downsampled voxel means of a registration-only copy and is based on neighbourhood support, not on deviation from the CAD surface; it never changes the scan used for deviation computation, so no inspection point is removed by it. Points that the working cloud excludes, including physical defects such as isolated protrusions, remain in the original scan and are evaluated under Section 11.1.
-
-Correspondence rejection during ICP (Section 8.2) affects the fit only. It does not remove a point from the scan, so it is reported as a registration diagnostic (inlier correspondence counts per iteration), not as a ledger entry.
+- *Attempted evaluation versus measurement.* `evaluated = measured + query_failed`: `measured` points have a valid unsigned measurement; `query_failed` points are finite, were evaluated, and have no verified measurement (for example a transformed point that is not representable in Float32, no usable backend candidate, or a failed consistency check of Section 6.10). A `query_failed` point remains in the ledger and in the output files with an explicit measurement status, carries no measurement, is never reported as a zero deviation and receives no tolerance classification; its role in the verdict is defined in Sections 9.2 and 9.5. The deviation stage checks `input_points = excluded_non_finite + query_failed + measured` before ROI exclusion, which is a later disposition.
+- *Registration working-cloud exclusion* (Section 8.1) is not a ledger disposition. It acts on downsampled voxel means of a registration-only copy and is based on neighbourhood support, not on deviation from the CAD surface; it never changes the scan used for deviation computation, so no inspection point is removed by it. Points that the working cloud excludes, including physical defects such as isolated protrusions, remain in the original scan and are evaluated under Section 11.1.
+- *Correspondence rejection during ICP* (Section 8.2) affects the fit only. It does not remove a point from the scan, so it is reported as a registration diagnostic (inlier correspondence counts per iteration), not as a ledger entry.
 
 ### 11.3 `deviations.csv` content
 - One row per **input** point, whether real or synthetic, in input order, so that the row count equals `input_points`. Points excluded as non-finite or outside the ROI, and evaluated points whose measurement failed, have rows with an explicit disposition and measurement status. There is no separate evaluated-only CSV.
 - Real scans are not assumed to be inliers and contain no ground-truth information.
-- Columns, in this order: `index` (scan point index), `point_source` (`REAL` or `SYNTHETIC`), `x_scan`, `y_scan`, `z_scan`, `x_cad_aligned`, `y_cad_aligned`, `z_cad_aligned`, `cad_face`, `signed_dev_mm`, `abs_dev_mm`, `in_tolerance`, `deviation_mode` (`SIGNED` or `UNSIGNED_FALLBACK`, on every row), `point_disposition` (`EVALUATED`, `EXCLUDED_NON_FINITE`, `EXCLUDED_OUTSIDE_ROI`), `measurement_status` (`VALID`, `QUERY_FAILED`, `NOT_EVALUATED`), `x_cad_closest`, `y_cad_closest`, `z_cad_closest`, `sign_state` (`NOT_ATTEMPTED`, `NO_UNSIGNED_MEASUREMENT`, `DETERMINED`, `AMBIGUOUS`), `sign_ambiguity` (empty unless `AMBIGUOUS`: `WITHIN_FLOAT32_BAND`, `REFERENCE_NORMAL_UNDEFINED`, `DOT_PRODUCT_NOT_DETERMINED`), `normal_projected_dev_mm`, `normal_source` (`FACE`, `EDGE`, `VERTEX`), `normal_projected_sign_reliable` (`true` if and only if `sign_state` is `DETERMINED`, otherwise `false`; empty without a normal-projected value).
-- **Unavailable values** are empty fields: never NaN, Inf or a substituted zero. `signed_dev_mm` is present only when the sign is determined (empty in `UNSIGNED_FALLBACK` mode and for an ambiguous sign); `abs_dev_mm`, `cad_face` and the closest point are present only for a valid measurement; scan and aligned coordinates are empty where the value is not finite. `in_tolerance` (`true`/`false`) is empty wherever no tolerance classification exists, in particular before tolerance evaluation is implemented and for points without a measurement.
+- Columns, in this order (23 columns; the header and order are part of the schema version): `index` (scan point index), `point_source` (`REAL` or `SYNTHETIC`), `x_scan`, `y_scan`, `z_scan`, `x_cad_aligned`, `y_cad_aligned`, `z_cad_aligned`, `cad_face`, `signed_dev_mm`, `abs_dev_mm`, `in_tolerance`, `deviation_mode` (`SIGNED` or `UNSIGNED_FALLBACK`, on every row), `point_disposition` (`EVALUATED`, `EXCLUDED_NON_FINITE`, `EXCLUDED_OUTSIDE_ROI`), `measurement_status` (`VALID`, `QUERY_FAILED`, `NOT_EVALUATED`), `x_cad_closest`, `y_cad_closest`, `z_cad_closest`, `sign_state` (`NOT_ATTEMPTED`, `NO_UNSIGNED_MEASUREMENT`, `DETERMINED`, `AMBIGUOUS`), `sign_ambiguity` (empty unless `AMBIGUOUS`: `WITHIN_FLOAT32_BAND`, `REFERENCE_NORMAL_UNDEFINED`, `DOT_PRODUCT_NOT_DETERMINED`), `normal_projected_dev_mm`, `normal_source` (`FACE`, `EDGE`, `VERTEX`), `normal_projected_sign_reliable` (`true` if and only if `sign_state` is `DETERMINED`, otherwise `false`; empty without a normal-projected value).
+- **Unavailable values** are empty fields: never NaN, Inf or a substituted zero. `signed_dev_mm` is present only when the sign is determined (empty in `UNSIGNED_FALLBACK` mode and for an ambiguous sign); `abs_dev_mm`, `cad_face` and the closest point are present only for a valid measurement; scan and aligned coordinates are empty where the value is not finite.
+- `in_tolerance` is `true` for `InTolerance` and `false` for `OutOfTolerance`; the latter includes members of accepted defect regions and isolated and undersupported exceedances, which are never reported as compliant. It is empty for `Indeterminate`, query-failed and non-finite points, and wherever no tolerance classification exists; `measurement_status`, `sign_state` and `point_disposition` tell these cases apart. An `Indeterminate` point keeps `measurement_status` `VALID` and its measurement values.
+- `point_disposition` may be `EXCLUDED_OUTSIDE_ROI` (Section 11.2). A valid measurement whose closest CAD point lies outside the ROI keeps its measurement values and its original classification (`in_tolerance` as for any valid measurement; the classification precedes ROI exclusion, Section 9.2); it does not contribute to the verdict (Section 9.5).
 - `normal_projected_dev_mm` is the approximate quantity of Section 2.
 - `point_source` is taken from the run configuration (synthetic input or real input), not from any ground-truth label.
 - Ground-truth labels are not in this file.
-
-**Clarification (recorded 2026-11-30): inspection results in the CSV.** The 23-column schema and column order are unchanged. When inspection results accompany the deviation export, the export verifies them against the supplied records, mesh, mode and tolerance band (the classification is recomputed with the classifier and must be identical; the population is recomputed from that classification and the ROI and must have identical dispositions, ledger and mesh fingerprint). Without inspection results the CSV is the deviation-only export: `in_tolerance` is empty on every row and `point_disposition` is `EVALUATED` or `EXCLUDED_NON_FINITE`.
-- `in_tolerance` is `true` for `InTolerance` and `false` for `OutOfTolerance`; the latter includes members of accepted defect regions and isolated and undersupported exceedances, which are never reported as compliant. It is empty for `Indeterminate`, query-failed and non-finite points; `measurement_status`, `sign_state` and `point_disposition` tell these cases apart. An `Indeterminate` point keeps `measurement_status` `VALID` and its measurement values.
-- `point_disposition` may be `EXCLUDED_OUTSIDE_ROI` (Section 11.2). A valid measurement whose closest CAD point lies outside the ROI keeps its measurement values and its original classification (`in_tolerance` as for any valid measurement, the classification precedes ROI exclusion, Section 9.2); it does not contribute to the verdict (Section 9.5).
+- *Verification of inspection results.* When inspection results accompany the deviation export (always in `inspect`), the export verifies them against the supplied records, mesh, mode and tolerance band: the classification is recomputed with the classifier and must be identical, and the population is recomputed from that classification and the ROI and must have identical dispositions, ledger and mesh fingerprint. Without inspection results (the deviation-only export of validation harnesses), `in_tolerance` is empty on every row and `point_disposition` is `EVALUATED` or `EXCLUDED_NON_FINITE`.
 
 ### 11.4 Point-count consistency in outputs
 `result.json` reports the ledger of Section 11.2 and is the single source of truth for counts.
@@ -475,11 +486,18 @@ Correspondence rejection during ICP (Section 8.2) affects the fit only. It does 
 
 ### 11.5 Outlier diagnostics (non-authoritative)
 - Outlier diagnostics report, for evaluated points, the distance distribution beyond the configured diagnostic radius, and the number of such points.
-
-**Clarification (recorded 2026-12-02): semantics.** The metric is the unsigned point-to-CAD distance. The population is the evaluated points with a valid measurement; a point is beyond the radius when `d > radius_mm` (strict). The section reports the population count, the number beyond and their fraction (null for an empty population), the number of failed distance queries, the minimum, median, 95th percentile and maximum distance of the points beyond (nearest rank; null when none), and the cross-tabulation of those points by tolerance state and by region membership (accepted region, unsupported exceedance, none). `outlier_diagnostics_status` is `NOT_CONFIGURED` (no radius), `COMPUTED`, or `UNAVAILABLE_REGISTRATION_FAILED`. A point beyond the radius is a suspected outlier only: no point is confirmed spurious and no region is confirmed as a physical defect, because large distances arise equally from genuine defects, clutter and registration error. The radius does not alter any other section; this is verified by test.
 - They are written to a separate `outlier_diagnostics` section of `result.json` and to the HTML report as a labelled diagnostic.
-- They are **non-authoritative**: they do not change the ledger, coverage, statistics, defects, tolerance evaluation or verdict.
+- They are **non-authoritative**: they do not change the ledger, coverage, statistics, defects, tolerance evaluation or verdict. The radius does not alter any other section; this is verified by test.
 - Validation (Section 16) MAY compare diagnostic outcomes with ground-truth outlier labels, joined by `index`.
+
+**Semantics.** The metric is the unsigned point-to-CAD distance. The population is the evaluated points with a valid measurement; a point is beyond the radius when `d > radius_mm` (strict). The section reports the population count, the number beyond and their fraction (null for an empty population), the number of failed distance queries, the minimum, median, 95th percentile and maximum distance of the points beyond (nearest rank; null when none), and the cross-tabulation of those points by tolerance state and by region membership (accepted region, unsupported exceedance, none).
+
+**Status.** `outlier_diagnostics_status` is one of:
+- `NOT_CONFIGURED`: no radius is configured; `outlier_diagnostics` is `null` and the HTML report states that no diagnostic radius was configured;
+- `COMPUTED`: the section is present;
+- `UNAVAILABLE_REGISTRATION_FAILED`: registration did not succeed; `outlier_diagnostics` is `null`.
+
+A point beyond the radius is a suspected outlier only: no point is confirmed spurious and no region is confirmed as a physical defect, because large distances arise equally from genuine defects, clutter and registration error.
 
 ---
 
@@ -495,7 +513,7 @@ Shared constants between the two domains are prohibited. A test SHALL verify tha
 
 ## 13. Numerical Correctness
 
-- All project computations use `double`.
+- Project-owned computations use `double`. The Open3D backend is the exception for candidate selection: the `RaycastingScene` closest-triangle query uses Float32, and its result is only a candidate; the reported closest point and distance are recomputed in `double` on the original CAD triangle (Section 6.10). Other Open3D operations (FPFH, RANSAC, KD-tree search, Open3D ICP) run with the backend's own numerics, and their results enter project computations as `double` Eigen values.
 - Estimators (Kabsch/SVD) check the finiteness of inputs and outputs.
 - Rotation matrices are checked for orthonormality and `det = +1` after each estimate.
 - Degenerate configurations are handled as specified in Section 8.3, not as silent failures.
@@ -541,7 +559,7 @@ The multiplier `c` is a conservative default and MAY be changed with written jus
 - **Regression:** fixed-seed outputs compared within Section 15.1 tolerances.
 - **Validation sweeps:** empirical studies (Section 16). Not part of the default unit-test set.
 
-Tests are registered with CTest (`add_test` in `CMakeLists.txt`, GoogleTest required by the build) and labelled `unit`, `integration`, `regression` or `validation`. The labels currently in use are `unit`, `integration` and `validation`; `regression` is reserved. Adding or changing test targets is a reviewed CMake change (Section 20).
+Tests are registered with CTest (`add_test` in `CMakeLists.txt`, GoogleTest required by the build) and labelled `unit`, `integration`, `regression` or `validation`. The labels in use are `unit`, `integration` and `validation`; `regression` is reserved. Adding or changing test targets is a reviewed CMake change (Section 20).
 
 ---
 
@@ -552,7 +570,7 @@ These metrics are **observations**. This specification does not assert any succe
 
 - **Registration:** geodesic rotation error (rad) and translation error (mm) against `T_scan_to_cad_true`, reported as median, 95th percentile and maximum; status distribution; RANSAC fitness; ICP iteration count; final RMSE (mm); runtime.
 - **Deviation estimation:** error against injected defect displacement (`gt_defect_displacement_mm`), as a function of noise σ, outlier fraction, coverage and sampling density. Computed on synthetic evaluated points only, joined through `index`.
-- **Defect identification:** detection and miss counts, false-alarm counts, centroid localisation error (mm), size error, as functions of defect size, depth, noise and coverage.
+- **Defect identification:** detection and miss counts, false-alarm counts, centroid localisation error (mm), size error, as functions of defect size, depth, noise and coverage. A PASS on a non-compliant reference (incorrect PASS) is reported separately from non-compliant references that end in INCONCLUSIVE or INSUFFICIENT COVERAGE; the absence of incorrect PASS verdicts is not a detection rate.
 - **Outlier diagnostics:** agreement between the non-authoritative outlier diagnostics (Section 11.5) and synthetic `OUTLIER` labels. Reported only; diagnostics are not tuned within a sweep.
 - **Custom vs Open3D ICP:** increment and RMSE differences, iteration counts, runtime, under the fixed-iteration protocol.
 
@@ -560,27 +578,16 @@ These metrics are **observations**. This specification does not assert any succe
 The sweep varies initial rotation and translation offsets. Offset magnitudes (for example 15° and 10 mm) are **experimental settings**. They are not convergence guarantees. The sweep records where convergence succeeds and fails.
 
 ### 16.3 Recording
-Each sweep records seeds, sample counts, configuration, and summary statistics with dispersion (for example bootstrap or standard-error intervals). An acceptance threshold on any empirical metric is chosen by the project owner from observed results and recorded in a dated revision of this specification before it is enforced.
+Each sweep records seeds, sample counts, configuration, and summary statistics with dispersion (for example bootstrap or standard-error intervals). An acceptance threshold on any empirical metric is chosen by the project owner from observed results and recorded in a revision of this specification before it is enforced.
 
-### 16.4 Registration evaluation of the prototype (recorded 2026-11-27)
-These criteria and outcomes are internal synthetic engineering criteria of the prototype. They are not formal
-industrial certification requirements and do not establish final dimensional measurement accuracy. They are
-enforced only by the validation tooling, never in the inspection path (Section 12).
+### 16.4 Registration evaluation of the prototype
+These criteria and outcomes are internal synthetic engineering criteria of the prototype. They are not formal industrial certification requirements and do not establish final dimensional measurement accuracy. They are enforced only by the validation tooling, never in the inspection path (Section 12).
 
-- **Pose accuracy label:** whole-part maximum displacement at most `h = sqrt(area / 6000)` and rotation error at
-  most `h / L` (`L` the bounding-box diagonal), against ground truth that stays in validation code
-  (Section 10.4). Verified symmetry-equivalent poses are reported separately from true poses.
+- **Pose accuracy label:** whole-part maximum displacement at most `h = sqrt(area / 6000)` and rotation error at most `h / L` (`L` the bounding-box diagonal), against ground truth that stays in validation code (Section 10.4). Verified symmetry-equivalent poses are reported separately from true poses.
 - **Screening rule per condition cell:** all runs are geometric successes and none is an incorrect acceptance.
-- **Planned independent qualification targets:** 100 percent geometric success on clean inputs, at least 90 percent
-  within the declared operating envelope, no incorrect acceptance, no invalid numerical output, and explicit
-  rejection without a usable transform on failure.
-- **Outcome:** the nominal feasibility check passed (10 of 10 runs). The screening rule was met by none of the
-  6 intended-condition cells. Independent qualification was therefore not executed and no operating envelope is
-  declared. The criteria were not changed after the results were seen. Results, configuration and limitations are
-  in `docs/registration_evaluation.md`.
-- **Numerical integrity bound:** the accepted-transform orthonormality and determinant check uses 1e-12, a
-  multiplier `c` different from the default of Section 15.1, justified in the benchmark test source (observed
-  residuals of an accumulation of up to 1000 incremental rotations reach 4.3e-14).
+- **Planned independent qualification targets (not executed):** 100 percent geometric success on clean inputs, at least 90 percent within the declared operating envelope, no incorrect acceptance, no invalid numerical output, and explicit rejection without a usable transform on failure.
+- **Outcome:** the nominal feasibility check passed (10 of 10 runs). The screening rule was met by none of the 6 intended-condition cells. Independent qualification was therefore not executed and no operating envelope is declared. The criteria were not changed after the results were seen. Results, configuration and limitations are in `docs/registration_evaluation.md`.
+- **Numerical integrity bound:** the accepted-transform orthonormality and determinant check uses 1e-12, a multiplier `c` different from the default of Section 15.1, justified in the benchmark test source (observed residuals of an accumulation of up to 1000 incremental rotations reach 4.3e-14).
 
 ---
 
@@ -607,9 +614,23 @@ No result file SHALL contain NaN or Inf values. The writers check this.
 ## 18. Output Formats
 
 ### 18.1 `result.json`
-Top-level fields: `schema_version`, `units`, `input` (file names and hashes), `cad_validation` (including the eligibility checks of Section 7), `deviation_mode` with reason, `registration` (status, `T_scan_to_cad_est` as a 4×4 array, metrics, degeneracy flags, ICP termination reason), `point_ledger` (Section 11.2), `deviation` (statistics in mm), `coverage`, `tolerance`, `defects` (array), `outlier_diagnostics` (Section 11.5), `verdict` (`PASS`, `FAIL`, `INSUFFICIENT COVERAGE`, `INCONCLUSIVE`, or `null`), `warnings`.
+`schema_version` 1 is written by the report module from one validated report model, the same model that produces `report.html` and the CSV and heatmap summaries. Unavailable values are JSON `null`, never zero; a non-finite number is an error.
 
-**Clarification (recorded 2026-11-30): implemented `result.json` subset.** `schema_version` 1 is written by the report module from one validated report model (the same model produces `report.html` and the CSV and heatmap summaries). Unavailable values are JSON `null`, never zero; a non-finite number is an error. The document reports: `units`, `identity`, `registration` (`succeeded`, `source` `AUTOMATIC` or `SUPPLIED_ALIGNMENT`, `component_outcome`, `failed_component`, `message`, `metrics`, `T_scan_to_cad_est`, and `spec_status`, which is `null` for a supplied alignment, for an unclassified registration and for an unmapped failure), `deviation_mode` with its fallback reasons, `tolerance` (configured limits and the pre-ROI classification counts and fraction), `roi`, `point_accounting` (input population, required-region evaluated points and their breakdown, valid measurements outside the ROI), `deviation_statistics` (labelled pre-ROI, with the population and count of every statistic), `defects` (configuration, counts, member scan indices of every accepted region, isolated and undersupported indices), `coverage` (configuration, counts, estimate, unobserved reference samples), `heatmap` (summary; the display range is not a tolerance), `verdict` and `verdict_reasons`, `artifacts`, `limitations` and `warnings`. After a registration failure `verdict` is `null`, and `T_scan_to_cad_est`, `metrics`, `deviation_mode`, `point_accounting`, `deviation_statistics`, the tolerance classification and the defect, coverage and heatmap results are `null`; the configured tolerance, ROI and parameters are still reported. `outlier_diagnostics` is `null` unless `outlier_diagnostics_status` is `COMPUTED` (Section 11.5). The additional sections of the manifest clarification (Section 18.5) are written when the caller supplies them; those it does not supply are listed in `sections_not_provided`.
+Top-level fields:
+- `schema_version`, `units`, `transform_convention`;
+- `identity` (component, scan and CAD identifiers, CAD mesh fingerprint, `point_source`);
+- `input` (file names, sizes and SHA-256 of the CAD, scan and configuration), `cad_validation` (mesh validation facts and the eligibility checks of Section 7, also after a registration failure), `versions`, `parameters` (the effective parameters: active parameters only, including derived values) and `unit_check` (Section 18.5);
+- `registration`: `succeeded`, `source` (`AUTOMATIC` or `SUPPLIED_ALIGNMENT`), `spec_status` (the Section 8.5 status; `null` for a supplied alignment, for an unclassified registration and for an unmapped failure), `failure_category`, `component_outcome`, `failed_component`, `message`, `metrics`, `T_scan_to_cad_est` (4×4), and `working_cloud` (`original_scan_points = finite_points_used + excluded_non_finite`, not a ledger disposition; Section 8.1);
+- `deviation_mode` (mode, fallback reasons, topology prerequisites, sign verification);
+- `tolerance` (configured limits, boundary rule and the pre-ROI `classification` counts and out-of-tolerance fraction), `roi`;
+- `point_accounting` (input population, required-region evaluated points and their breakdown, valid measurements outside the ROI; the ledger of Section 11.2), `deviation_statistics` (labelled pre-ROI, with the population and count of every statistic, and a `representative` flag that is false for INSUFFICIENT COVERAGE);
+- `defects` (configuration, counts, member scan indices of every accepted region, isolated and undersupported indices), `coverage` (configuration, counts, estimate, unobserved reference samples), `heatmap` (summary; the display range is not a tolerance);
+- `verdict` (`PASS`, `FAIL`, `INSUFFICIENT COVERAGE`, `INCONCLUSIVE`, or `null`) and `verdict_reasons`;
+- `artifacts` (completion marker, publication order, file names and counts);
+- `outlier_diagnostics_status` and `outlier_diagnostics` (Section 11.5);
+- `sections_not_provided`, `limitations`, `warnings`.
+
+*Conditional sections.* `input`, `cad_validation`, `versions`, `parameters` and `unit_check` are written when the caller supplies them; those it does not supply are `null` and listed in `sections_not_provided` together with `manifest.json` when no manifest is published. After a registration failure `verdict` is `null`, and `deviation_mode`, `point_accounting`, `deviation_statistics`, the tolerance classification and the defect, coverage and heatmap results are `null`; the configured tolerance, ROI and parameters are still reported. `outlier_diagnostics` is `null` unless `outlier_diagnostics_status` is `COMPUTED` (Section 11.5).
 
 ### 18.2 `deviations.csv`
 As specified in Section 11.3. The deviation mode is in every row's `deviation_mode` column, in `result.json` and in the HTML report; the CSV has no comment or metadata lines. The header and column order are part of the schema version.
@@ -618,24 +639,30 @@ As specified in Section 11.3. The deviation mode is in every row's `deviation_mo
 - Binary or ASCII PLY with `x y z` and `red green blue` per vertex.
 - **Vertices are the evaluated points** with a finite CAD-aligned position, at their coordinates `p_cad_aligned`. Excluded points are omitted. The vertex count equals `evaluated` less the explicitly reported omissions of Section 11.4. Evaluated points without a valid measurement are retained and drawn in a distinct no-measurement colour; they are never drawn as a zero deviation. In `SIGNED` mode a point with an ambiguous sign is drawn in a distinct sign-undetermined colour.
 - Colours use a diverging colour map clamped to a configured symmetric range in `SIGNED` mode, or a sequential map over `[0, configured max]` in `UNSIGNED_FALLBACK` mode. The map and range are recorded in `result.json`. The range is an explicitly configured finite positive visualization range in mm, has no default and is independent of any manufacturing tolerance. The range accounting distinguishes values exactly at an end of the range from values clipped beyond it.
-
-**Clarification (recorded 2026-11-30): ROI filter.** When inspection results accompany the export, valid measurements whose closest CAD point lies outside the ROI (disposition `EXCLUDED_OUTSIDE_ROI`) are omitted and reported in `omitted_outside_roi`, so that the vertices are the evaluated points with a finite CAD-aligned position; the accounting identity is `vertices + omitted_non_finite_scan + omitted_outside_roi + omitted_non_finite_aligned = input_points`. Colours, range accounting and the treatment of query failures and ambiguous signs are unchanged. Without inspection results the heatmap is the deviation-only heatmap and `omitted_outside_roi` is 0. The summary and the PLY file are written from the same built colored point cloud. When a structurally valid inspection has no eligible vertex (for example when every point is excluded, a legitimate `INSUFFICIENT COVERAGE` outcome), no PLY file is produced: the verdict, the CSV, `result.json` and `report.html` are still produced, the heatmap summary keeps the complete omission accounting with zero vertices, `result.json` states `heatmap.available` false and `artifacts.ply.file` null with the reason `NO_ELIGIBLE_HEATMAP_VERTICES`, `report.html` states that the PLY is unavailable, and the PLY is absent from the publication order (the artifact set is complete without it). Heatmap configuration, consistency and backend errors are never treated this way.
+- *ROI filter.* When inspection results accompany the export (always in `inspect`), valid measurements whose closest CAD point lies outside the ROI (disposition `EXCLUDED_OUTSIDE_ROI`) are omitted and reported in `omitted_outside_roi`, so that the vertices are the evaluated points with a finite CAD-aligned position; the accounting identity is `vertices + omitted_non_finite_scan + omitted_outside_roi + omitted_non_finite_aligned = input_points`. Without inspection results (the deviation-only heatmap of validation harnesses) `omitted_outside_roi` is 0. The summary and the PLY file are written from the same built colored point cloud.
+- *No eligible vertex.* When a structurally valid inspection has no eligible vertex (for example when every point is excluded, a legitimate `INSUFFICIENT COVERAGE` outcome), no PLY file is produced: the verdict, the CSV, `result.json` and `report.html` are still produced, the heatmap summary keeps the complete omission accounting with zero vertices, `result.json` states `heatmap.available` false and `artifacts.ply.file` null with the reason `NO_ELIGIBLE_HEATMAP_VERTICES`, `report.html` states that the PLY is unavailable, and the PLY is absent from the publication order (the artifact set is complete without it). Heatmap configuration, consistency and backend errors are never treated this way.
 
 ### 18.4 `report.html` (mandatory)
 - Single file, inline CSS, no JavaScript network requests, no external fonts or images.
-- Sections: a banner stating `deviation_mode` (in capital letters when `UNSIGNED_FALLBACK`); verdict and summary; point ledger; registration status and transform; deviation statistics; coverage; tolerance settings; defect table; outlier diagnostics (labelled non-authoritative); warnings; parameters, seed and versions.
+- Sections: a banner stating `deviation_mode` (in capital letters when `UNSIGNED_FALLBACK`); verdict and summary; point ledger; registration status and transform; deviation statistics; coverage; tolerance settings; defect table; outlier diagnostics (labelled non-authoritative; with their status when not computed, Section 11.5); warnings; parameters, seed and versions.
 - The report contains no simulator ground truth (Section 10.4).
 - Any figure is embedded as inline SVG or base64 PNG.
-- Generated for every run that produces a verdict, and for every registration-failure run.
+- Generated for every run that produces a verdict, and for every registration-failure run; after a registration failure it states that no verdict exists.
 
-**Clarification (recorded 2026-11-30): report model and publication.** `report.html` and `result.json` are serializations of one validated report model: the supplied inspection result is compared with the result recomputed through the supported inspection entry point, the registration descriptor must agree with the inspection gate and the transform of the deviation export, and artifact names must be distinct plain file names. Externally supplied text and artifact references are HTML-escaped. After a registration failure only `report.html` and `result.json` exist (no CSV and no heatmap) and the report states that no verdict exists. Publication writes the CSV, the PLY, the HTML and finally `result.json`, each with an atomic temporary-file rename; refuses pre-existing targets; and on failure removes only the files created by that attempt, recording written, failed, removed and orphaned artifacts (Section 17). `result.json` is the completion marker: an artifact set without it is incomplete. Individual-file atomicity does not make the set transactional and does not protect against concurrent writers or a crash between two files. The outlier-diagnostics section of the HTML is a statement that they are not computed.
+**Report model and publication.** `report.html` and `result.json` are serializations of one validated report model: the supplied inspection result is compared with the result recomputed through the supported inspection entry point, the registration descriptor must agree with the inspection gate and the transform of the deviation export, and artifact names must be distinct plain file names. Externally supplied text and artifact references are HTML-escaped. Content is serialized and validated before the first write. Publication writes `deviations.csv`, `heatmap.ply`, `report.html`, `manifest.json` and finally `result.json` (Section 5.1), each with an atomic temporary-file rename; refuses pre-existing targets; and on failure removes only the files created by that attempt, recording written, failed, removed and orphaned artifacts (Section 17). After a registration failure only `report.html`, `manifest.json` and `result.json` are published. `result.json` is the completion marker: an artifact set without it is incomplete. Individual-file atomicity does not make the set transactional and does not protect against concurrent writers or a crash between two files.
 
 ### 18.5 `manifest.json` (inspection)
-Command line, input file hashes, scan-source seed where known, Open3D and Eigen versions, compiler, build type, thread count. It contains no simulator ground truth.
+`manifest.json` (`schema_version` 1) is published before `result.json`. It contains no simulator ground truth, timestamp, absolute path or timing. It holds:
+- `inputs` (CAD, scan and configuration: base file name, byte size, SHA-256; algorithm `SHA-256`);
+- `command` (path-valued arguments normalized to base names, policy `BASENAME_ONLY`; not the verbatim argument vector);
+- `scan_source` (declared source; `generation_seed` null with `NOT_DECLARED`, since the configuration carries none and the workflow does not read simulation metadata) and `seeds` (every configured seed);
+- `deviation_mode`;
+- `software` (project, Open3D, Eigen, compiler, C++ standard; build type null with `NOT_SPECIFIED_BY_BUILD` when the build sets none);
+- `threads` (the `OMP_NUM_THREADS` environment setting, which is not proof of single-threaded execution) and the determinism expectation (byte-identical output is verified under controlled single-thread conditions, not guaranteed).
 
-**Clarification (recorded 2026-12-02): implemented manifest and unit check.** `manifest.json` (`schema_version` 1) is published before `result.json`, which remains the completion marker. It holds: `inputs` (CAD, scan and configuration: base file name, byte size, SHA-256; algorithm `SHA-256`), `command` (path-valued arguments normalized to base names, policy `BASENAME_ONLY`; not the verbatim argument vector), `scan_source` (declared source; `generation_seed` null with `NOT_DECLARED`, since the configuration carries none and the workflow does not read simulation metadata), `seeds` (every configured seed), `deviation_mode`, `software` (project, Open3D, Eigen, compiler, C++ standard; build type null with `NOT_SPECIFIED_BY_BUILD` when the build sets none), `threads` (the `OMP_NUM_THREADS` environment setting, which is not proof of single-threaded execution) and the determinism expectation (byte-identical output is verified under controlled single-thread conditions, not guaranteed). It has no timestamp, absolute path or timing. Inputs are hashed before loading and re-hashed before publication; a difference is exit 2 with nothing published. This detects modification of an input; it is not an immutable snapshot and does not exclude every concurrent race. `result.json` carries the same input identities (`input`), `cad_validation` (mesh validation facts and the Section 7 eligibility checks, also after a registration failure), `versions`, the effective `parameters` (active parameters only, including derived values), `registration.working_cloud` (`original_scan_points = finite_points_used + excluded_non_finite`; not a ledger disposition), the Section 8.5 classification fields, and `unit_check`. Sections the caller could not provide (validation and demonstration callers without file-backed inputs) are `null` and listed in `sections_not_provided`; nothing is fabricated. Publication is per-file atomic and not transactional across files; a failed publication removes the files of that attempt.
+Inputs are hashed before loading and re-hashed before publication; a difference is exit 2 with nothing published. This detects modification of an input; it is not an immutable snapshot and does not exclude every concurrent race. `result.json` carries the same input identities (`input`), `cad_validation`, `versions`, the effective `parameters`, `registration.working_cloud`, the Section 8.5 classification fields and `unit_check`. Sections the caller could not provide (validation and demonstration callers without file-backed inputs) are `null` and listed in `sections_not_provided`; nothing is fabricated. Publication is per-file atomic and not transactional across files; a failed publication removes the files of that attempt.
 
-The unit check (Section 17) compares the finite-scan and CAD bounding-box diagonals. For a noise-free scan that is a subset of the reference under a rigid transform the ratio is at most `sqrt(3)` (the bounding-box diagonal is at most `sqrt(3)` times the diameter). A larger ratio is a suspected mismatch. The check is one-sided and not a reliable detector: noise, clutter, outliers or genuine changes can exceed the bound, and a small ratio is no evidence of a match. Both declared units, both diagonals in mm, the ratio, the bound and the result are recorded; nothing is rescaled, the wrong unit is not inferred and there is no lower threshold. Empty or degenerate input yields `NOT_AVAILABLE` without a non-finite value.
+**Unit check.** The unit check (Section 17) compares the finite-scan and CAD bounding-box diagonals. For a noise-free scan that is a subset of the reference under a rigid transform the ratio is at most `sqrt(3)` (the bounding-box diagonal is at most `sqrt(3)` times the diameter). A larger ratio is a suspected mismatch. The check is one-sided and not a reliable detector: noise, clutter, outliers or genuine changes can exceed the bound, and a small ratio is no evidence of a match. Both declared units, both diagonals in mm, the ratio, the bound and the result are recorded; nothing is rescaled, the wrong unit is not inferred and there is no lower threshold. Empty or degenerate input yields `NOT_AVAILABLE` without a non-finite value.
 
 ### 18.6 `simulation_manifest.json` (simulator)
 As specified in Section 10.3. Written only by `simulate`.
@@ -644,22 +671,21 @@ As specified in Section 10.3. Written only by `simulate`.
 
 ## 19. Validation Plots (optional tooling)
 
-- Validation plots and analysis tables are produced by **optional** Python 3 scripts under `scripts/`. The current scripts use the Python standard library only (they write SVG and text) and read validation-run outputs such as `result.json`, `deviations.csv` and sweep summaries. They are validation tools and are not part of the inspection path.
+- Validation plots and analysis tables are produced by **optional** Python 3 scripts under `scripts/`. The scripts use the Python standard library only (they write SVG and text) and read validation-run outputs such as `result.json`, `deviations.csv` and sweep summaries. They are validation tools and are not part of the inspection path.
 - The C++ build, the inspection pipeline and the HTML report do not depend on Python.
 - If Python is unavailable, a script fails with a non-zero exit code and the rest of the pipeline is unaffected. Tests that call the cross-artifact checker report an explicit skip in that case.
-- The current environment does not have numpy or matplotlib installed. The scripts do not require them; this specification does not install them and the build does not require them.
+- The scripts require neither numpy nor matplotlib; this specification installs neither and the build does not require them.
 
 ---
 
 ## 20. Build and Environment
 
 - **Language:** C++17.
-- **Build system:** the existing `CMakeLists.txt` with `find_package(Open3D REQUIRED)`. This specification does not change CMake.
+- **Build system:** CMake, minimum version 3.18, with the project `CMakeLists.txt` and `find_package(Open3D REQUIRED)`.
+- **Open3D:** prebuilt 0.19.0 (cxx11-abi), located through `CMAKE_PREFIX_PATH`.
+- **Eigen3:** the headers bundled with the Open3D installation, provided by the target `Open3D::3rdparty_eigen3`. Every project target and `libOpen3D` use this one header tree, and configuration fails when the target is not provided (Decision D3). A separate system Eigen is not used by the project targets.
 - **GoogleTest and CTest:** test targets are registered in `CMakeLists.txt` and `find_package(GTest REQUIRED CONFIG)` makes GoogleTest a build requirement. Adding or changing test targets requires a reviewed CMake change.
-- **Open3D:** prebuilt 0.19.0 (cxx11-abi), located through `CMAKE_PREFIX_PATH`, as in the existing build cache.
-- **Eigen3:** system package or the copy bundled with the Open3D installation (Decision D3).
-- **GoogleTest:** system package (`GTest` CMake configuration present on the development machine), used by the registered test targets.
-- **Platform:** CPU-only, WSL2 Linux, GCC 15.x, CMake 4.x with a minimum of 3.18 as declared in the existing project.
+- **Platform:** CPU-only; verified on WSL2 Linux with GCC 15.x.
 - **Excluded:** Docker, DVC, MLflow, Weights & Biases, S3 and other external experiment or storage services.
 
 ---
@@ -667,9 +693,9 @@ As specified in Section 10.3. Written only by `simulate`.
 ## 21. Repository Layout
 
 ```
-CMakeLists.txt          existing; not changed by this specification
+CMakeLists.txt          build and CTest registration
 SPEC.md                 this document
-src/                    existing entry point; module sources under src/<module>/
+src/                    entry point; module sources under src/<module>/
 include/<module>/       public headers
 src/validation/, include/validation/
                         validation harnesses behind the validation executables; they may use `sim` and
@@ -677,12 +703,12 @@ src/validation/, include/validation/
 adapters/               the only location that includes Open3D headers (Section 6.10)
 tests/<module>/         GoogleTest sources (registered with CTest, Section 20)
 apps/                   validation and demonstration executables
-data/                   CAD fixtures and small reference data (generated data is git-ignored)
+data/                   CAD fixtures, the example inspection configuration and small reference data (generated data is git-ignored)
 docs/                   supplementary documentation
 scripts/                run scripts and optional validation scripts (Python 3 standard library, Section 19)
 ```
 
-Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are already git-ignored.
+Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are git-ignored.
 
 ---
 
@@ -703,13 +729,21 @@ Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are already
 13. Empirical metrics (Section 16) are produced by validation sweeps with recorded seeds and dispersion. No empirical threshold is enforced until recorded in a revision of this specification.
 14. No file in the repository contains Docker, DVC, MLflow, W&B or S3 configuration.
 
-**Status of integration requirements (recorded 2026-12-02).** Implemented and verified: the registration-status exit-code integration (Section 6.9), `manifest.json` and input hashes (Sections 5.1, 18.5), the mapping of Section 8.5 with fixtures for every status (item 4), outlier diagnostics (Section 11.5), the `cad_validation`, parameters and versions blocks (Section 18.1), the unit-mismatch warning (Section 17) and the byte-identical single-thread comparison of repeated command runs on demonstration cases A, C and E (`scripts/run_inspect_reproducibility.sh`; item 6). Command-level verification of items 7 to 10 (recorded 2026-12-02): scenario F (2 percent outliers, 36735 points, outlier diagnostics configured) is registered by the production command with outcome `LocalRefinementFailed` / `ICP_QUALITY_FAILED`, exit 5, no verdict, `outlier_diagnostics_status` `UNAVAILABLE_REGISTRATION_FAILED`, a consistent html/manifest/json set, and an identical `result.json` on repetition; every outlier point is passed to registration, none is removed by label (item 7, first sentence). Because registration is rejected, the computed diagnostic section and the retention of outliers through deviation measurement are verified with the scenario-A fixture of `tests/validation/test_inspection_workflow.cpp` plus twelve displaced points (registered; the command returned exit 4, INSUFFICIENT COVERAGE, in all 28 observed runs). Registration is run once and the inspection chain is built twice from the same transform, with and without the radius: the CSV (one row per input point) and `heatmap.ply` are byte-identical and every `result.json` section other than `outlier_diagnostics` and `outlier_diagnostics_status` is identical. The absence of any simulation read in the inspection path (items 7 and 9) is verified by `tests/structure`. The verdicts PASS (A), FAIL (C) and INSUFFICIENT COVERAGE (fixture above) are exercised through the command; INCONCLUSIVE is exercised by the supplied-alignment fixtures and the exit-code mapping, not by a command-level run (item 3 requires verdict fixtures, not command-level runs of each). **Thread dependence (observed 2026-12-02):** with the default thread count, the same command and inputs gave a different registration (different coarse inlier RMSE, transform, CSV and `result.json`) in 2 of 14 runs; with `OMP_NUM_THREADS=1` all 14 runs were byte-identical. The variation arises in the stages before ICP, which the project code does not parallelize itself (the stage was not isolated further). Reproducibility claims therefore hold only under the single-thread condition of item 6. No registration parameter was changed to obtain any outcome. The controlled inspection validation of `docs/inspection_validation.md` covers items 3 and 11 and 12 for the report chain.
+### 22.1 Verification status
+
+The records are `docs/final_system_verification.md` (build, tests, command-level checks) and the documents it indexes.
+
+- **Implemented and verified:** the registration-status exit-code integration (Section 6.9); `manifest.json` and input hashes (Sections 5.1, 18.5); the status mapping of Section 8.5 with fixtures for every status (item 4); outlier diagnostics (Section 11.5); the `cad_validation`, parameters and versions blocks (Section 18.1); the unit-mismatch warning (Section 17); and the byte-identical single-thread comparison of repeated command runs on demonstration cases A, C and E (`scripts/run_inspect_reproducibility.sh`; item 6).
+- **Command-level checks of items 7 to 10.** Scenario F (2 percent outliers, 36735 points, outlier diagnostics configured) is registered by the production command with outcome `LocalRefinementFailed` / `ICP_QUALITY_FAILED`, exit 5, no verdict, `outlier_diagnostics_status` `UNAVAILABLE_REGISTRATION_FAILED`, a consistent html/manifest/json set, and an identical `result.json` on repetition; every outlier point is passed to registration, none is removed by label (item 7, first sentence). Because registration is rejected, the computed diagnostic section and the retention of outliers through deviation measurement are verified with the scenario-A fixture of `tests/validation/test_inspection_workflow.cpp` plus twelve displaced points (registered; the command returned exit 4, INSUFFICIENT COVERAGE, in all 28 observed runs). Registration is run once and the inspection chain is built twice from the same transform, with and without the radius: the CSV and `heatmap.ply` are byte-identical and every `result.json` section other than `outlier_diagnostics` and `outlier_diagnostics_status` is identical. The absence of any simulation read in the inspection path (items 7 and 9) is verified by `tests/structure` (include scan and link closure). A build with the simulator excluded from the inspection build, as item 9 words it, has not been performed.
+- **Verdicts through the command:** PASS (case A), FAIL (case C) and INSUFFICIENT COVERAGE (the fixture above) are exercised by command-level runs. INCONCLUSIVE is exercised by the supplied-alignment fixtures and the exit-code mapping, not by a command-level run; item 3 requires verdict fixtures, not command-level runs of each.
+- **Thread dependence.** With the default thread count, the same command and inputs gave a different registration (different coarse inlier RMSE, transform, CSV and `result.json`) in 2 of 14 runs; with `OMP_NUM_THREADS=1` all 14 runs were byte-identical. The variation arises in the stages before ICP, which the project code does not parallelize itself; the stage was not isolated further. Reproducibility claims therefore hold only under the single-thread condition of item 6. No registration parameter was changed to obtain any outcome.
+- The controlled inspection validation of `docs/inspection_validation.md` covers items 3, 11 and 12 for the report chain.
 
 ---
 
 ## 23. Traceability
 
-Each row maps a requirement to the section that states it, the module that implements it, and the artifact that verifies it. The verification artifacts are the CTest targets registered in `CMakeLists.txt` (Section 20) and validation outputs; rows whose artifact depends on a pending requirement (Section 22) remain open.
+Each row maps a requirement to the section that states it, the module that implements it, and the artifact that verifies it. The verification artifacts are the CTest targets registered in `CMakeLists.txt` (Section 20) and validation outputs.
 
 | ID | Requirement | Section | Module | Verification |
 |---|---|---|---|---|
@@ -717,27 +751,27 @@ Each row maps a requirement to the section that states it, the module that imple
 | TRF-2 | `T_scan_to_cad` maps scan into CAD; inverse for simulation | 2, 10.1 | `core`, `sim` | simulate-then-recover test |
 | REG-1 | Scan is source, CAD is target; output is `T_scan_to_cad_est` | 8.1, 8.2 | `registration` | direction recovery test |
 | REG-2 | ICP stopping rule is AND of rotation and translation increments; quality checks separate | 8.2 | `registration` | ICP unit tests on stopping and quality checks |
-| REG-3 | Non-success registration never yields PASS or FAIL | 8.5, 9.5 | `registration`, `inspection` | registration-failure fixtures (Section 22.4) |
-| REG-4 | Kabsch rejects rank-deficient configurations and accepts planar non-collinear ones | 8.3 | `registration` | Kabsch degeneracy fixtures (Section 22.5) |
+| REG-3 | Non-success registration never yields PASS or FAIL | 8.5, 9.5 | `registration`, `inspection` | registration-failure fixtures (Section 22, item 4) |
+| REG-4 | Kabsch rejects rank-deficient configurations and accepts planar non-collinear ones | 8.3 | `registration` | Kabsch degeneracy fixtures (Section 22, item 5) |
 | REG-5 | Custom vs Open3D ICP comparison uses fixed-iteration protocol with dimensionally consistent metrics | 8.4 | `adapters`, `registration` | comparison harness test |
 | CAD-1 | Signed deviation requires closed, manifold, consistently outward, non-self-intersecting, single-shell geometry plus sign verification; otherwise labelled fallback | 7 | `cad`, `deviation` | eligibility unit tests and fallback test |
 | INS-1 | No deviation-based filtering in the verdict path | 9.2, 11.1 | `inspection` | ledger and verdict fixture showing outliers cannot hide violations |
 | INS-2 | Coverage is area-weighted and independent of diagnostics | 9.4 | `inspection` | coverage fixture with and without outlier diagnostics |
-| INS-3 | Verdict precedence: INSUFFICIENT COVERAGE, then FAIL, then INCONCLUSIVE, then PASS | 9.5 | `inspection` | verdict fixtures (Section 22.3) |
+| INS-3 | Verdict precedence: INSUFFICIENT COVERAGE, then FAIL, then INCONCLUSIVE, then PASS | 9.5 | `inspection` | verdict fixtures (Section 22, item 3) |
 | INS-4 | Outlier diagnostics are non-authoritative | 11.5 | `inspection` | test that diagnostics do not change ledger, statistics or verdict |
 | SIM-1 | Fixed generation order and transform sampling distribution | 10.1, 10.2 | `sim` | determinism test and distribution check |
-| SIM-2 | Ground truth is simulator-owned and never read by inspection | 10.3, 10.4 | `sim`, `inspection`, `report` | code-structure check and build-exclusion test (Section 22.9) |
-| SIM-3 | Synthetic outliers are included and not removed by label | 10.2, 11.1 | `sim`, `inspection` | integration test (Section 22.7) |
-| ACC-1 | Point ledger invariant holds; counts agree across outputs | 11.2, 11.4 | `inspection`, `report` | ledger unit test and output-count test (Section 22.8) |
+| SIM-2 | Ground truth is simulator-owned and never read by inspection | 10.3, 10.4 | `sim`, `inspection`, `report` | code-structure check (Section 22, item 9; see Section 22.1) |
+| SIM-3 | Synthetic outliers are included and not removed by label | 10.2, 11.1 | `sim`, `inspection` | integration test (Section 22, item 7) |
+| ACC-1 | Point ledger invariant holds; counts agree across outputs | 11.2, 11.4 | `inspection`, `report` | ledger unit test and output-count test (Section 22, item 8) |
 | STA-1 | Statistics are computed over separate, explicitly counted populations with documented conventions | 2 | `deviation` | statistics unit tests |
 | OUT-1 | `deviations.csv` has one row per input point with an explicit disposition and no ground-truth columns | 11.3 | `report` | CSV schema test |
 | OUT-2 | `heatmap.ply` vertices are the evaluated points with finite CAD-aligned positions, in CAD-aligned coordinates, with explicit omission counts | 11.4, 18.3 | `report` | PLY load test against ledger |
-| OUT-3 | `report.html` is mandatory, self-contained, and shows deviation mode | 18.4 | `report` | HTML validity test (Section 22.11) |
+| OUT-3 | `report.html` is mandatory, self-contained, and shows deviation mode | 18.4 | `report` | HTML validity test (Section 22, item 11) |
 | TOL-1 | Numerical test tolerances are separate from inspection tolerances | 12 | `tests`, `inspection` | include-separation test |
 | REP-1 | Repeatability for fixed seed, configuration and build | 14 | `sim`, `inspection` | two-run regression test |
-| BLD-1 | Existing build preserved; test CMake change is separately reviewed | 20 | build | build check (Section 22.1) |
+| BLD-1 | Existing build preserved; test CMake change is separately reviewed | 20 | build | build check (Section 22, item 1) |
 | DEP-1 | Open3D headers confined to `adapters/` | 3.2, 6.10 | `adapters` | include-scan check |
-| VAL-1 | Empirical metrics recorded with seeds and dispersion; no enforced threshold | 16 | `validate` | sweep report review |
+| VAL-1 | Empirical metrics recorded with seeds and dispersion; no enforced threshold | 16 | validation executables | sweep report review |
 
 ---
 
@@ -749,13 +783,13 @@ Defaults below apply unless the project owner changes them.
 |---|---|---|
 | D1 | Nearest-neighbour search | Open3D `KDTreeFlann` through `adapters/`; no new library |
 | D2 | ICP stopping parameters | One shared set of configured thresholds `τ_rot`, `τ_trans`, used by custom and Open3D comparison runs |
-| D3 | Eigen provenance: system or Open3D-bundled | Verify consistency at configure time; no CMake change in this task |
+| D3 | Eigen provenance | The Open3D-bundled headers (`Open3D::3rdparty_eigen3`), so that one header tree is used by every project target and `libOpen3D`; configuration fails when the target is absent (Section 20) |
 | D4 | Non-eligible CAD for signed distance | `UNSIGNED_FALLBACK`, explicitly labelled (Section 7) |
 | D5 | Registration-failure policy | Separate status and exit code; no verdict |
-| D6 | Tolerance model | Two-sided band `[-t_minus, +t_plus]`, with per-region overrides |
-| D7 | Coverage parameters `N`, `r`, minimum fraction | Configurable; chosen with the owner after the first validation sweep |
-| D8 | JSON handling | Open3D-exposed facilities or a minimal project writer; no new library without approval |
-| D9 | Plot tooling | Optional Python 3 scripts; the current scripts use the standard library only (Section 19) |
+| D6 | Tolerance model | Two-sided band `[-t_minus, +t_plus]`; no per-region overrides (Section 1.4) |
+| D7 | Coverage parameters `N`, `r`, minimum fraction | Configurable, no defaults; chosen per inspected part |
+| D8 | JSON handling | Open3D-exposed facilities or a minimal project reader and writer; no new library without approval |
+| D9 | Plot tooling | Optional Python 3 scripts; standard library only (Section 19) |
 | D10 | Thread policy | Repeatability by default; single-thread mode for byte-identical output |
 | D11 | Repository layout (Section 21) | As written |
 | D12 | Deviation-based filtering | Not permitted in the verdict path (Section 11.1); outlier diagnostics only |

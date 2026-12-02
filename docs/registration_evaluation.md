@@ -127,8 +127,13 @@ symmetry-equivalent: the surface fit is correct, the physical orientation is amb
 
 ### 6.2 Comparative ICP evaluation
 
-Controlled local registration (identical inputs and initial pose; 6 mm correspondence distance;
-8 runs per method and condition pair of two fixtures and two replicates):
+Controlled local registration (identical inputs and initial pose; 6 mm correspondence distance).
+Each cell below has **four runs per method and condition** (two fixtures, two replicates); a method
+has eight runs over both conditions. The displacement column is the median over the accepted runs
+of the cell (four for every clean cell; for the 5 % outlier cells of the two point-to-point methods
+it is the single accepted run). Iterations are medians over the same accepted runs. The runtime
+column is the wall-clock median over all four runs of the cell, rejected runs included, from an
+unoptimized build (section 6.4).
 
 | Condition | Method | L-prism | box | Rejected | Median max displacement (mm) | Median iterations | Median runtime (s) |
 |---|---|---|---|---|---|---|---|
@@ -141,8 +146,10 @@ Controlled local registration (identical inputs and initial pose; 6 mm correspon
 | 5% outliers | Open3D point-to-plane | 2/2 | 2/2 | 0 | 0.088 | 10 | 1.42 |
 | 5% outliers | Trimmed point-to-point | 2/2 | 2/2 | 0 | 0.059 | 70 | 3.28 |
 
-All six rejections are `Diverged` ICP outcomes; no accepted run was inaccurate. Automatic
-pipeline on clean inputs (4 runs per method, the coarse result is identical for all methods):
+The 0.061 mm median of the two point-to-point methods is therefore a median over four clean runs
+per method, not over eight. All six rejections are `Diverged` ICP outcomes; no accepted run was
+inaccurate. Automatic pipeline on clean inputs (4 runs per method, the coarse result is identical
+for all methods):
 all four methods gave 4/4 geometric successes (L-prism 2 true pose of 2; box 1 true pose and 1
 symmetry-equivalent of 2), maximum displacement 0.098 mm (Eigen and Open3D point-to-point),
 0.012 mm (point-to-plane) and 0.079 mm (trimmed). With two replicates per cell and fixture these
@@ -187,7 +194,12 @@ Accepted correct runs (symmetry-adjusted whole-part maximum displacement):
 | comparative | automatic | 12 | 0.053 | 0.098 | 0.0035 | 6.9 |
 | boundary | automatic | 33 | 0.047 | 0.268 | 0.0104 | 2.8 |
 
-Runtime (wall-clock, single thread; rejected runs stop at the failing component):
+Runtime (wall-clock, single thread, **unoptimized build without optimization flags**; rejected
+runs stop at the failing component). The aggregates differ in population and must not be mixed:
+the controlled-local rows include both conditions (clean and 5 % outliers) and all four methods;
+the per-method medians below cover both conditions (eight runs per method); the clean-only medians
+are those of the table in section 6.2 (four runs per method and condition). Release-build timings
+of the production command are in `docs/final_system_verification.md` §7 and are not comparable.
 
 | Set | Protocol | Runs | Mean (s) | Median (s) | Max (s) | Median accepted (s) | Median rejected (s) |
 |---|---|---|---|---|---|---|---|
@@ -196,9 +208,11 @@ Runtime (wall-clock, single thread; rejected runs stop at the failing component)
 | comparative | automatic | 12 | 1.53 | 1.45 | 2.37 | 1.45 | - |
 | boundary | automatic | 84 | 1.33 | 0.34 | 12.82 | 2.06 | 0.19 |
 
-Controlled local medians: Eigen 1.48 s, Open3D point-to-point 2.19 s, Open3D point-to-plane
-1.36 s, trimmed 3.06 s (including normal estimation for point-to-plane). The automatic
-pipeline takes a median of 0.39 s at 1500 points and 10.1 s at 24000 points.
+Controlled local medians over both conditions (eight runs per method, rejected runs included):
+Eigen 1.48 s, Open3D point-to-point 2.19 s, Open3D point-to-plane 1.36 s, trimmed 3.06 s
+(including normal estimation for point-to-plane). The automatic pipeline takes a median of
+0.39 s at 1500 points and 10.1 s at 24000 points (the boundary cells of those sizes: six runs
+each, two fixtures and three replicates, accepted and rejected runs).
 
 ### 6.5 Failure mechanisms
 
@@ -220,8 +234,8 @@ not analysed):
   that bound, so the bound is not a guarantee.
 - Controlled local ICP accepted inaccurate poses under 15 percent outliers, under combined
   imperfections and for a one-axis view of about 26 percent of the surface (0.009-0.025 rad,
-  0.9-1.3 mm); trimmed ICP was not immune (4 cases). A weakly constrained geometry explains the
-  one-axis cases is an interpretation the data do not verify.
+  0.9-1.3 mm); trimmed ICP was not immune (4 cases). That a weakly constrained geometry explains
+  the one-axis cases is an interpretation the data do not verify.
 - Combined imperfections and 5 percent outliers frequently ended in `InsufficientGeometry` at
   scan preprocessing in the earlier baseline, which motivated the scan-only exclusion; 30
   percent outliers and the one-axis view were rejected in every earlier run.
@@ -235,8 +249,10 @@ transform finite, with orthonormality error at most 3.6e-14 and determinant erro
 4.3e-14 (bound 1e-12; see below); every rejected run reported a failing component and
 outcome, and left the caller's result object, set to a sentinel transform before the call,
 unmodified (no usable transform delivered); 0 inconsistencies between acceptance and result
-class. Manufacturing PASS or FAIL verdict behavior after a registration failure is not
-evaluated here: the inspection modules do not exist yet.
+class. Verdict behaviour after a registration failure is not evaluated in this benchmark. It is
+covered by the registration-failure fixtures and the `inspect` command checks
+(`docs/inspection_validation.md`, `docs/final_system_verification.md` §6): a registration failure
+yields `verdict: null` and never PASS or FAIL.
 
 The bound 1e-12 is the rotation tolerance of `RigidTransform` and of the ICP configuration. It
 replaces the default multiplier c = 100 of SPEC §15.1 (2.2e-14) with written justification in
@@ -255,8 +271,8 @@ tolerance (SPEC §12).
   condition (automatic); rejected runs are drawn hollow.
 
 The figures are written by the analysis script as dependency-free SVG; their numbers are the
-tables above. They were validated as well-formed and deterministic but were not rendered with
-a graphics tool in the development environment.
+tables above. They were validated as well-formed and deterministic; they have not been rendered
+and visually inspected.
 
 ## 8. Reproduction
 
@@ -286,10 +302,13 @@ columns are repeatable in the same build under `OMP_NUM_THREADS=1` (SPEC §14).
 - The box pose is determined only up to its three verified two-fold rotations.
 - Pose accuracy is not dimensional accuracy: the criteria are about 0.67-0.74 mm and 0.8-0.9
   degrees, far coarser than manufacturing tolerances; clean residuals were below 0.08 mm and
-  0.003 rad. Defect preservation, deviation computation and verdict behavior are not evaluated.
+  0.003 rad. Defect preservation, deviation computation and verdict behaviour are not evaluated
+  here; see `docs/registration_metrology_validation.md` and `docs/package_inspection_demo.md`.
 - Poses are limited to rotations of at most 90 degrees and translations of at most 25 mm per axis.
-- Application-specific registration suitability will be evaluated during end-to-end metrology
-  validation.
+- Registration suitability for a specific part and tolerance is not established by this
+  benchmark; the demonstration in `docs/package_inspection_demo.md` shows an accepted registration
+  that is not suitable for the stated tolerance.
+- The timings of this document come from an unoptimized build (section 6.4).
 
 ## 10. Independent qualification
 
@@ -297,3 +316,59 @@ Not executed. The screening criteria for the intended conditions were not met (0
 cells), so the planned independent qualification was not run, no operating envelope is declared,
 and the criteria were not changed. The qualification-specific plan and its configuration were
 removed from the benchmark; the reusable benchmark infrastructure is retained.
+
+## 11. Earlier demonstration executables
+
+Two validation executables predate the benchmark. Both are validation code: they may use `sim` and
+ground truth (SPEC §10.4), they are not part of the inspection path, and the registration
+components they call receive only the two clouds, an initial transform where applicable and the
+explicit configuration. Neither makes an operating-envelope claim, and the benchmark of sections 5
+to 8 supersedes both for evaluation purposes.
+
+| Executable | Status in the current repository |
+|---|---|
+| `registration_demo` | Built and covered by a CTest target (`registration_demo_tests`); the reproduction command below is supported |
+| `auto_registration_validation` | **Superseded.** Its command in section 11.2 is a historical reproduction record, not the supported evaluation entry point (the benchmark of section 8 is) |
+
+### 11.1 `registration_demo` (current)
+
+Controlled local-registration demonstration of the custom Eigen point-to-point ICP on the asymmetric
+L-prism fixture (`data/fixtures/`). The initial pose is constructed from the recorded true
+transform and a declared perturbation, so the experiments are not blind-initialization tests.
+Cases cover exact point pairing, exact pairing with several perturbations and an independent
+target sample. Per case it writes the CAD and scan clouds as PLY, `convergence.csv` and
+`registration_summary.json` (the completion marker). The frame, scale and output-safety
+conventions are documented in `include/validation/registration_demo.hpp`.
+
+```
+scripts/run_registration_demo.sh [build/registration_demo] [results/registration_demo]
+```
+
+The script runs the demonstration twice (second run into `<root>_repeat`) and compares every
+artifact byte for byte. The output root must not exist. Unit coverage:
+`tests/validation/test_registration_demo.cpp` (CTest target `registration_demo_tests`).
+
+### 11.2 `auto_registration_validation` (superseded)
+
+Integrated global-to-local registration (FPFH, RANSAC, then Eigen, Open3D point-to-point or Open3D
+point-to-plane ICP) on one L-prism sample pair, RANSAC seeds 101 to 110, two coarse-RMSE
+configurations (A and B). The declared configuration and the acceptance criteria are written at
+the head of `src/validation/auto_registration_validation.cpp` and were not adjusted after
+observation. The result is a set of observations on one fixture, not a robustness benchmark and
+not a success-rate claim (SPEC §8.6, §16.1, §22 item 13). It writes `summary.txt`, `per_run.csv`
+and PLY clouds per seed, configuration and method. The raw outputs are git-ignored and are not
+retained in the repository; no table of its results is kept in the documentation, and the
+benchmark of this document is the retained evidence for automatic registration.
+
+Historical reproduction record:
+
+```
+scripts/run_auto_registration_validation.sh [build/auto_registration_validation] [results/auto_registration]
+```
+
+The output root must not exist and `OMP_NUM_THREADS=1` is set for the run only. The executable has
+no dedicated test target. Its declared baseline configuration and other shared helpers were
+extracted unchanged into `validation_helpers`, which the registration benchmark (including the
+frozen configuration of section 3) and the package tests also use; those helpers are not part of
+the utility. The reproducible entry point for automatic registration evaluation is the benchmark of
+section 8.

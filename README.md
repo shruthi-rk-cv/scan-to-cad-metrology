@@ -1,462 +1,301 @@
-# Scan-to-CAD Metrology
+# 3D Scan-to-CAD Inspection & Dimensional Metrology
 
-Automated scan-to-CAD inspection for 3D point clouds: rigid registration of a scan to an STL
-reference, point-to-surface deviation measurement, tolerance evaluation, defect and coverage
-assessment, and a rule-based verdict with machine-readable and human-readable reports.
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![Open3D](https://img.shields.io/badge/Open3D-0.19.0-0A66C2)
+![Eigen](https://img.shields.io/badge/Eigen-3-1F8FA8)
+![CMake](https://img.shields.io/badge/CMake-%E2%89%A5%203.18-064F8C?logo=cmake&logoColor=white)
+![GoogleTest](https://img.shields.io/badge/GoogleTest-CTest-4C6A8A)
 
-The implementation is C++17 (double precision throughout) on Open3D 0.19.0 and Eigen. Registration
-combines FPFH features, RANSAC global alignment and ICP refinement, with a custom Eigen
-point-to-point ICP (Kabsch/SVD) alongside Open3D ICP variants. Surface deviation, tolerance
-classification, defect grouping, coverage and verdicts are project-owned code.
+Dimensional inspection compares a measured surface with its nominal CAD geometry. This project does
+it with **classical 3D computer vision and geometric inspection** in **C++17**: a point-cloud scan is
+**rigidly registered** to an STL CAD reference, the **point-to-surface deviation** of the scan is
+measured, and the result is evaluated against a **tolerance band** to produce defect regions, a
+surface-coverage estimate and a rule-based verdict with machine-readable and human-readable reports.
 
-**Status.** A production-oriented, scientifically validated software prototype, evaluated on
-**synthetic data only**. It makes no claim of physical-scanner validation, certified dimensional
-accuracy, universal registration robustness, real-time performance or industrial production
-readiness. [`SPEC.md`](SPEC.md) is the authoritative specification; section references (SPEC §n)
-below point into it.
+Registration combines FPFH features, RANSAC global alignment and ICP refinement, with a custom Eigen
+point-to-point ICP compared against the Open3D implementations. The pipeline is built to state what
+it could not establish: a registration that is not accepted yields **no verdict**, and signed
+deviation is used only when the CAD mesh qualifies for it. [`SPEC.md`](SPEC.md) is the authoritative
+specification.
 
-## Contents
+> [!IMPORTANT]
+> **Synthetic validation only.** All evidence comes from simulated scans of small CAD fixtures. There
+> is no physical-scanner validation, no certified dimensional accuracy and no qualified
+> automatic-registration operating envelope. Details: [Limitations](#limitations).
 
-1. [Problem and motivation](#1-problem-and-motivation)
-2. [Inputs and outputs](#2-inputs-and-outputs)
-3. [System workflow](#3-system-workflow)
-4. [Algorithms](#4-algorithms)
-5. [Registration components](#5-registration-components)
-6. [Deviation, tolerance, coverage and verdicts](#6-deviation-tolerance-coverage-and-verdicts)
-7. [Semiconductor package demonstration](#7-semiconductor-package-demonstration)
-8. [Scientific validation](#8-scientific-validation)
-9. [Performance and memory](#9-performance-and-memory)
-10. [Build](#10-build)
-11. [Quick start](#11-quick-start)
-12. [The `inspect` command](#12-the-inspect-command)
-13. [Output artifacts](#13-output-artifacts)
-14. [Testing and reproducibility](#14-testing-and-reproducibility)
-15. [Repository structure](#15-repository-structure)
-16. [Known limitations](#16-known-limitations)
-17. [Documentation](#17-documentation)
+## Demonstration: synthetic semiconductor package
 
-## 1. Problem and motivation
+An illustrative moulded package body, 20 × 14 × 4 mm with one bevelled corner
+([`package_plcc_like_20x14x4.stl`](data/fixtures/package_plcc_like_20x14x4.stl), 16 triangles). It is
+not a manufacturer specification. The tolerance (±0.10 mm), noise (σ 0.012 mm) and every other
+parameter are **illustrative**, and the scans (36000 points) include the bottom face, which favours
+registration. The figures are shown at full width because their axis labels and annotations are not
+legible at half size.
 
-Dimensional inspection of a manufactured part compares a measured surface against its nominal CAD
-geometry. With a 3D scan, three questions follow each other: where is the part relative to the CAD
-frame (registration), how far does each measured point lie from the nominal surface (deviation), and
-is the part acceptable given a tolerance band and enough observed surface (verdict).
+### Before and after registration
 
-The difficulty is that these steps interact. A registration error is indistinguishable from a
-deviation: a rigid misalignment of the order of the tolerance changes which points are out of
-tolerance, and an ICP fit can absorb part of a genuine defect into the pose. A pipeline that only
-reports a number therefore needs to state what it could not establish. This project is built around
-that requirement:
+![Case A scan before registration](docs/figures/demo/02_scan_unaligned.svg)
 
-- every input point receives exactly one recorded disposition (SPEC §11);
-- a registration that does not succeed produces no verdict, never a PASS or FAIL (SPEC §8.5);
-- signed deviation is used only when the CAD mesh and a numerical sign check support it, otherwise
-  the output is explicitly labelled `UNSIGNED_FALLBACK` (SPEC §7);
-- insufficient surface coverage and unresolved measurements block a PASS (SPEC §9.5);
-- registration acceptance is reported separately from the quality of the resulting alignment.
+*Before: the simulated scan in its own frame, rotated and translated against the CAD body.*
 
-## 2. Inputs and outputs
+![Case A scan after registration](docs/figures/demo/03_registered_overlay_case_A.svg)
 
-| Input | Format |
-|---|---|
-| CAD reference | STL, ASCII or binary; units mm by default, `mm`, `cm`, `m`, `um`, `in` configurable (SPEC §4.1) |
-| Scan | PLY (ASCII or binary, one `vertex` element) or PCD (`DATA ascii`, or `DATA binary` with 4-byte coordinates); scan unit always declared (SPEC §4.2) |
-| Configuration | JSON, `schema_version` 1, strictly validated: units, tolerance band, ROI, defect grouping, coverage, registration parameters, output options. Scientific values have no defaults (SPEC §4.3) |
+*After (case A): the scan at the estimated pose `T_scan_to_cad`. Final inlier RMSE **0.0850 mm**;
+maximum displacement against the simulated truth **0.0040 mm** (a validation-side check; `inspect`
+has no access to ground truth).*
 
-Output artifacts (`deviations.csv`, `heatmap.ply`, `report.html`, `manifest.json`, `result.json`) are
-described in [section 13](#13-output-artifacts). Scan and configuration details, including rejected
-file variants, are in [`docs/inspection_command.md`](docs/inspection_command.md).
+### Nominal part (PASS) and defective part (FAIL)
 
-Conventions (SPEC §2): right-handed frames, column vectors, `p' = R p + t`, millimetres in all data
-and outputs, radians internally. `T_scan_to_cad` maps scan points into the CAD frame; in registration
-the scan is the source and the CAD reference the target.
+![Case A heatmap: PASS](docs/figures/demo/04_heatmap_case_A_nominal.svg)
 
-## 3. System workflow
+*Nominal part, verdict **PASS**: 36000 input points = 0 non-finite + 13634 outside the region of
+interest + 22366 evaluated, all within ±0.10 mm.*
 
-```
-CAD STL  ──► load, validate mesh, select deviation mode, sample reference points
-                                   │
-Scan PLY/PCD ──────────────────────┤
-                                   ▼
-              registration: voxel downsample ► normals ► FPFH ► RANSAC ► ICP
-                                   │  status ≠ SUCCESS ► verdict null (exit 5)
-                                   ▼
-              deviation: closest-point distance per point (signed where eligible)
-                                   ▼
-              inspection: ROI, tolerance classes, defect regions, coverage, verdict
-                                   ▼
-              report: deviations.csv, heatmap.ply, report.html, manifest.json, result.json
-```
+![Case C heatmap: FAIL](docs/figures/demo/05_heatmap_case_C_inward_defect.svg)
 
-Synthetic data follows a separate path: the `simulate` subcommand and the validation executables
-generate scans and keep ground truth in separate files. The inspection path (`registration`,
-`deviation`, `inspection`, `report`, `inspect`) includes no simulator header and reads no ground
-truth (SPEC §10.4); this is checked by `structure_tests`.
+*Part with a −0.20 mm dent, verdict **FAIL**: one inward defect region of 107 points among 22370
+evaluated points.*
 
-## 4. Algorithms
+### Seven cases, sampling-aware (candidate) registration policy
 
-**Rigid estimation (SPEC §8.3).** For matched points, source and target are centred and the
-cross-covariance `H = Σ (p_i − p̄)(q_i − q̄)ᵀ` is decomposed as `H = U Σ Vᵀ`. The rotation is
-`R = V diag(1, 1, det(V Uᵀ)) Uᵀ` and `t = q̄ − R p̄`, so `det R = +1` is enforced. Fewer than three
-non-collinear correspondences, or a centred source of rank below 2 (`σ₂ ≤ τ_rel σ₁` or
-`σ₁ ≤ τ_abs s`), is reported as `ESTIMATOR_DEGENERATE`. Planar non-collinear configurations have
-`σ₃ ≈ 0` and are accepted. Thresholds are configuration values.
-
-**Registration pipeline (SPEC §8.1).** Voxel downsampling at size `v`, normal and FPFH radii tied to
-`v`, RANSAC on feature correspondences with the scan as source and the CAD samples as target, then
-ICP refinement on the full-resolution scan.
-
-**Status model (SPEC §8.5).** `SUCCESS` requires the ICP stopping rule, the final fitness floor, the
-inlier-RMSE bound and finite values. All other outcomes (`NO_FEATURE_CORRESPONDENCES`,
-`NO_RANSAC_CONSENSUS`, `ESTIMATOR_DEGENERATE`, `ICP_NOT_CONVERGED`, `ICP_QUALITY_FAILED`,
-`ICP_DIVERGED`, `NON_FINITE`) are failures that yield `verdict: null`. Convergence to the globally
-correct pose is not guaranteed (SPEC §8.6).
-
-**Deviation (SPEC §7, §9.1).** Each aligned point is matched to its closest CAD triangle; the
-magnitude is the double-precision point-to-triangle distance. In `SIGNED` mode the sign is
-`sign((p − c) · n)`, with `c` the closest point and `n` the angle-weighted pseudonormal of the
-feature containing `c`. `SIGNED` requires a watertight, manifold, consistently outward-oriented,
-non-self-intersecting single-shell mesh and a numerical sign check on probe points; otherwise the
-mode is `UNSIGNED_FALLBACK`. Candidate triangles are selected with Float32 queries in the Open3D
-adapter, which is a documented limitation near ties (SPEC §6.10).
-
-**Point accounting (SPEC §11).** `input_points = excluded_non_finite + excluded_outside_roi +
-evaluated`. No point is removed because of the size of its deviation; outlier diagnostics are
-non-authoritative and change no other result.
-
-## 5. Registration components
-
-| Component | Implementation |
-|---|---|
-| Custom point-to-point ICP | Eigen, Kabsch/SVD per iteration; correspondences from the adapter KD-tree with a maximum distance; stops when rotation and translation increments are both below their thresholds (logical AND) or at the iteration limit; records per-iteration increments and RMSE (`src/registration/icp_eigen.cpp`, `kabsch.cpp`) |
-| Trimmed ICP | Eigen, retains a configured fraction of the closest correspondences (`icp_trimmed.cpp`) |
-| Open3D ICP | Point-to-point and point-to-plane, through `adapters/` (`icp_open3d.cpp`) |
-| Global registration | Open3D voxel downsampling, normals, FPFH and RANSAC, wrapped with explicit status classification (`preprocessing.cpp`, `ransac_global.cpp`, `auto_registration.cpp`) |
-
-The local method is selected explicitly in the configuration (`registration.method`). Only `adapters/`
-includes Open3D headers; Eigen types and plain arrays cross that boundary.
-
-The custom ICP is compared with Open3D point-to-point ICP under a fixed-iteration protocol (SPEC §8.4)
-in `tests/registration/test_icp_open3d.cpp`, with fixture-specific tolerances documented in the test
-source. In the benchmark on clean synthetic inputs the two gave the same median whole-part
-displacement (0.061 mm, 8 runs each); the study has two replicates per cell and fixture and
-establishes no ranking (`docs/registration_evaluation.md` §6.2).
-
-## 6. Deviation, tolerance, coverage and verdicts
-
-- **Tolerance (SPEC §9.2).** A two-sided band `[−t_minus, +t_plus]` in mm, inclusive, compared exactly
-  in double precision with no guard band. Points with an unusable sign are classified conservatively;
-  `Indeterminate`, `query_failed` and non-finite points are never counted as compliant.
-- **Defects (SPEC §9.3).** Out-of-tolerance points are grouped by single linkage on their closest CAD
-  correspondences within a configured radius. A group is accepted as a defect region from a
-  configured minimum point count; smaller groups stay in the ledger as isolated or undersupported
-  exceedances and are never labelled noise.
-- **Coverage (SPEC §9.4).** The area-weighted fraction of reference samples on the required surface
-  with at least `N` evaluated points within radius `r`. It is a sampling-based estimate, not verified
-  scanner visibility.
-- **Verdicts (SPEC §9.5), in order of precedence:** registration failure (`null`), `INSUFFICIENT
-  COVERAGE`, `FAIL`, `INCONCLUSIVE`, `PASS`. Any out-of-tolerance, query-failed or indeterminate
-  evaluated point blocks `PASS`. Diagnostic reasons are retained whatever the verdict.
-
-| Exit code | Meaning |
-|---|---|
-| 0 | PASS |
-| 2 | input or configuration error |
-| 3 | FAIL |
-| 4 | INSUFFICIENT COVERAGE |
-| 5 | registration failure (`verdict` is `null`) |
-| 6 | internal error |
-| 7 | INCONCLUSIVE |
-
-### Registration acceptance is not metrological suitability
-
-`SUCCESS` means the configured quality gates were met (fitness, inlier RMSE, finiteness, stopping
-rule). It does not mean the pose is correct to within the tolerance. The evidence shows why the two
-must be kept apart:
-
-- ICP can absorb a large-area deviation into the pose. In the package demonstration, case G is
-  accepted but its pose is 0.104 mm from the truth against a 0.10 mm tolerance; its FAIL verdict
-  agrees with the reference, but the measured peak deviation is 0.153 mm instead of 0.246 mm.
-- Wrong-corner and 90° initializations converged to incorrect minima in 8 of 8 stress runs and were
-  accepted by the fitness and RMSE gates in all 8 (`docs/package_policy_evaluation.md` §3).
-- Symmetric parts can be registered to a symmetry-equivalent pose: the surface deviations are right,
-  the physical location is not. In the box regression, 5 of 6 accepted poses were symmetry-equivalent.
-- A distance change caused by misregistration equals the normal displacement; shifts above the
-  tolerance produced false FAIL verdicts and a 0.15 mm shift turned a non-compliant bump into PASS in
-  all five seeds (`docs/registration_metrology_validation.md`).
-
-`inspect` reports registration quality metrics, but it has no ground truth and cannot measure pose
-error. Pose error is available only in synthetic validation runs.
-
-## 7. Semiconductor package demonstration
-
-An illustrative, simplified moulded package body inspired by PLCC/QFP outlines: 20 × 14 × 4 mm with
-one bevelled corner (10 vertices, 16 triangles), fixture
-[`data/fixtures/package_plcc_like_20x14x4.stl`](data/fixtures/package_plcc_like_20x14x4.stl). It is
-not a manufacturer specification. Tolerance ±0.10 mm, noise σ 0.012 mm and all other parameters are
-illustrative, not manufacturing specifications. Scans carry 36000 points and include the bottom face,
-which is optimistic for registration.
-
-Seven cases share one geometry, pose and seed set (`docs/package_inspection_demo.md` §3, §11). Results
-with the sampling-aware candidate registration policy, the configuration in
-[`data/configs/package_demo_candidate.json`](data/configs/package_demo_candidate.json):
-
-| Case | Condition | Registration | Pose error (max displacement) | Operational verdict |
+| Case | Condition | Registration | Pose error (max displacement) | Verdict |
 |---|---|---|---|---|
-| A | defect-free | accepted | 0.0040 mm | PASS |
-| B | dent −0.04 mm (0.4 × tolerance) | accepted | 0.0048 mm | PASS |
-| C | dent −0.20 mm | accepted | 0.0049 mm | FAIL, 1 inward region, 107 points |
-| D | bump +0.20 mm | accepted | 0.0041 mm | FAIL, 1 outward region, 107 points |
+| A | defect-free | accepted | 0.0040 mm | **PASS** |
+| B | dent −0.04 mm | accepted | 0.0048 mm | **PASS** |
+| C | dent −0.20 mm | accepted | 0.0049 mm | **FAIL**, 1 inward region |
+| D | bump +0.20 mm | accepted | 0.0041 mm | **FAIL**, 1 outward region |
 | E | partial view | rejected (12 mutual correspondences) | not measurable | `null` |
 | F | 2 % outliers | rejected (final ICP RMSE above bound) | not measurable | `null` |
-| G | large-area recess −0.20 mm | accepted | **0.104 mm (above tolerance)** | FAIL, pose absorbed part of the recess |
+| G | large-area recess −0.20 mm | accepted | **0.104 mm, above the 0.10 mm tolerance** | FAIL; the pose absorbed part of the recess ([figure](docs/figures/demo/06_case_G_registration_limitation.svg)) |
 
-Cases A to D agree with the separately stored supplied-alignment references and meet the 0.05 mm
-pose-error budget. E and F are rejected and reported as failures, as intended. G is accepted by the
-pipeline but is not metrologically suitable.
+A to D agree with the separately stored supplied-alignment references; E and F are reported as
+registration failures; G is accepted by the pipeline but **not metrologically suitable**. Original
+policy results and details: [package inspection demonstration](docs/package_inspection_demo.md).
 
-With the earlier acceptance policy, only 2 of the 7 automatic registrations were accepted (B and C);
-A, D, E, F and G were rejected, including the defect-free case A. This outcome and its diagnosis are
-kept in the documentation. The candidate criterion is exploratory and sampling-aware, not a universal
-accuracy guarantee; it was evaluated on 52 diagnostic runs, which is not a statistically meaningful
-sample. The demonstration does not compute flatness, warpage or coplanarity. See
-[`docs/package_inspection_demo.md`](docs/package_inspection_demo.md) and
-[`docs/package_policy_evaluation.md`](docs/package_policy_evaluation.md).
+## Engineering highlights
 
-## 8. Scientific validation
-
-All evidence is synthetic: two small planar fixtures (a 40 × 25 × 10 mm box and an L-prism), simulated
-scans, small run counts, and experiment parameters rather than manufacturing specifications.
-`docs/validation_summary.md` indexes the studies and lists what is and is not verified.
-
-| Topic | Observation | Source |
-|---|---|---|
-| Deviation accuracy, true alignment supplied | Agrees with the analytic box distance to round-off: largest signed residual 7.1e-15 mm in five cases (bound 8.9e-13 mm). Near ties the Float32 candidate selection reached 5.5e-9 mm in 3 of 7.25 M points | `docs/deviation_validation.md` §2; `docs/validation_summary.md` |
-| Verdict fixtures | PASS, FAIL (outward and inward), INSUFFICIENT COVERAGE, INCONCLUSIVE and registration failure each reproduced in six controlled cases; `INCONCLUSIVE` is exercised with a supplied alignment, not by a command-level run | `docs/inspection_validation.md` §2 |
-| Noise | Signed error equals the injected noise (RMS equals σ, bias below 1 % of σ); noise of about a third of the tolerance removes PASS | `docs/scan_quality_validation.md` (330 runs, 66 cells, five seeds per cell) |
-| Defect detection | A region needs at least 25 exceedance points (configured); cells with about 20 or fewer gave no region and were INCONCLUSIVE, never PASS. No minimum detectable defect size is claimed | `docs/scan_quality_validation.md` §2.3, §2.9 |
-| Outliers | Any outlier fraction of 0.001 or more removed PASS | `docs/scan_quality_validation.md` §2.6 |
-| Automatic registration, clean inputs | 10 of 10 geometric successes (7 true pose, 3 symmetry-equivalent); accepted whole-part displacement median 0.045 mm, maximum 0.079 mm | `docs/registration_evaluation.md` §6.1 |
-| Registration failure handling | All 51 non-successes among 84 boundary runs were explicit rejections; no incorrect acceptance was observed | `docs/registration_evaluation.md` §6.3 |
-| Defect absorption by ICP | Started from the true alignment, ICP absorbed up to 1.5 % of localized defect peaks, 3.5–6.0 % of distributed Gaussian defects and 46–48 % of a face-wide 0.24 mm displacement | `docs/registration_metrology_validation.md` §2.3 |
-| Wrong-corner stress tests | 8 of 8 wrong-minimum ICP results accepted by the existing gates, 0 of 8 by the candidate criterion | `docs/package_policy_evaluation.md` §3 |
-
-Not qualified: **no automatic-registration operating envelope**. The screening rule was met by 0 of the
-6 intended-condition cells (SPEC §16.4), and acceptance changed with small input changes such as noise
-of 0.005 mm. These figures are observations, not performance guarantees, and no empirical threshold is
-enforced (SPEC §16.3).
-
-## 9. Performance and memory
-
-Measured on the final committed source, Release build (`-O3 -DNDEBUG`), `inspect` on package case A
-([`docs/final_system_verification.md`](docs/final_system_verification.md) §7).
-
-| Condition | Value |
+| Verified result | Value |
 |---|---|
-| Machine | WSL2 Linux, 16 logical CPUs, about 7.6 GiB RAM |
-| Compiler / libraries | GCC 15.2.0, Open3D 0.19.0 prebuilt |
-| Threads | `OMP_NUM_THREADS=1` (one thread setting measured) |
-| Workload | 36000 scan points; CAD of 16 triangles sampled to 36000 reference points; 842 points after registration downsampling; 114 ICP iterations; 5000 coverage reference samples |
-| Method | `/usr/bin/time -v`; one warm-up and three measured runs |
+| Release test run | **745** GoogleTest cases passed, 0 failed, 0 skipped |
+| CTest targets | **15 of 15** passed in both the default and the Release configuration |
+| Inspection runtime | **4.57 s** median (range 4.29–4.57 s), 36000 scan points |
+| Peak resident memory | about **74 MiB** (75560 KiB) |
 
-| Metric | Median of 3 | Range |
-|---|---|---|
-| Wall time | 4.57 s | 4.29 – 4.57 s |
-| User time | 4.48 s | 4.23 – 4.51 s |
-| System time | 0.08 s | 0.07 – 0.10 s |
-| Peak resident memory | 75560 KiB (about 74 MiB) | 75284 – 75564 KiB |
+The runtime and memory figures apply to **synthetic package case A** through `inspect`, in the
+Release build on one tested CPU configuration (WSL2 Linux, 16 logical CPUs, about 7.6 GiB RAM) with
+`OMP_NUM_THREADS=1`: median of three measured runs after one warm-up. They are not throughput,
+scalability, real-time or production claims. The 745-case count is from the Release run; the default
+build's case-level tally was not enumerated separately. Record:
+[final system verification](docs/final_system_verification.md).
 
-The same case took 48.3 s with the unoptimized default build (two runs). These are measurements of one
-workload on one machine and one thread setting. They are not real-time, throughput or scaling claims.
-The command exposes no per-component timing. An earlier unoptimized scalability study found per-point
-components growing close to linearly (320000 points: 4.2 s unsigned deviation, 9.7 s report model,
-381 MB); it was not repeated with an optimized build (`docs/validation_summary.md`).
+## Inspection workflow
 
-## 10. Build
+```mermaid
+flowchart TD
+    CAD[/"CAD reference (STL)"/] --> V["Mesh validation<br/>reference sampling<br/>SIGNED or UNSIGNED_FALLBACK"]
+    SCAN[/"Scan (PLY or PCD)"/] --> PRE
+    V --> PRE["Preprocessing<br/>voxel downsample, normals"]
+    PRE --> FPFH["FPFH features"] --> RAN["RANSAC global registration"] --> ICP["ICP refinement"]
+    ICP --> ACC{"Registration<br/>accepted?"}
+    ACC -- "no (status other than SUCCESS)" --> FAIL["Registration failure<br/>verdict null, exit 5"]
+    FAIL --> OUTF[/"report.html, manifest.json, result.json"/]
+    ACC -- "yes" --> DEV["Surface deviation<br/>signed or unsigned"]
+    DEV --> TOL["Tolerance classification"] --> DEF["Defect grouping"] --> COV["Coverage assessment"] --> VER{"Verdict"}
+    VER --> OUT[/"deviations.csv, heatmap.ply, report.html,<br/>manifest.json, result.json"/]
 
-**Prerequisites**
-
-- C++17 compiler (GCC 15.2.0 used) and CMake 3.18 or newer
-- Open3D 0.19.0 prebuilt, cxx11-abi, found through `CMAKE_PREFIX_PATH`
-- Eigen 3.4.90 headers, taken from the Open3D installation in the verified builds (SPEC §24 D3)
-- GoogleTest (build requirement for the test targets; 1.17.0 used)
-- Optional: Python 3, standard library only, for artifact checks and plotting scripts
-
-CPU only. No network, GPU or GUI is used at run time. At run time the binary needs the Open3D shared
-library and the dependencies it pulls in.
-
+    classDef input fill:#e7f1fb,stroke:#0a66c2,color:#10253f
+    classDef proc fill:#e6f6fa,stroke:#1f8fa8,color:#10253f
+    classDef decision fill:#eef0f3,stroke:#5b6675,color:#1c2430
+    classDef output fill:#dbe7f5,stroke:#064f8c,color:#10253f
+    classDef failure fill:#fde8e8,stroke:#c0392b,color:#4a1111
+    class CAD,SCAN input
+    class V,PRE,FPFH,RAN,ICP,DEV,TOL,DEF,COV proc
+    class ACC,VER decision
+    class OUT output
+    class FAIL,OUTF failure
 ```
+
+Inputs are a CAD STL and a scan (PLY, or PCD in the supported variants), with the configuration
+(JSON, schema version 1) supplying tolerance band, region of interest, defect and coverage
+parameters, which have no scientific defaults. The verdict is one of **PASS**, **FAIL**,
+**INSUFFICIENT COVERAGE** or **INCONCLUSIVE** ([verdict rules](SPEC.md#95-verdicts)). Conventions:
+right-handed frames, column vectors, `p' = R p + t`, millimetres in all data and outputs;
+`T_scan_to_cad` maps scan points into the CAD frame ([conventions](SPEC.md#2-conventions)).
+
+## Core technical capabilities
+
+- **Registration.** FPFH features and RANSAC global alignment, then ICP refinement, with explicit
+  acceptance criteria (fitness floor, inlier-RMSE bound, stopping rule, finite values) and a status
+  model in which anything other than `SUCCESS` is a failure
+  ([status handling](SPEC.md#85-registration-status-and-failure-handling)).
+- **Custom ICP.** Point-to-point ICP in Eigen using Kabsch/SVD with reflection guard and degeneracy
+  reporting ([estimation](SPEC.md#83-kabschsvd-estimation-and-degeneracy-handling)), compared with
+  Open3D point-to-point and point-to-plane ICP under a fixed-iteration protocol
+  ([comparison](SPEC.md#84-open3d-comparison)).
+- **CAD mesh validation and deviation.** Watertightness, manifold, orientation, shell and
+  self-intersection checks plus a numerical sign probe select `SIGNED` mode, otherwise the labelled
+  `UNSIGNED_FALLBACK` ([mode selection](SPEC.md#7-cad-processing-and-deviation-mode-selection)).
+  Open3D's `RaycastingScene` selects the candidate triangle in **Float32**; the closest point and
+  distance are recomputed in **double precision with Eigen** on the original triangle, and near ties
+  between coplanar triangles can still select the neighbour ([adapters](SPEC.md#610-adapters)).
+- **Tolerance, defects and coverage.** Inclusive two-sided band in double precision, single-linkage
+  defect-region grouping and an **area-weighted, sampling-based** coverage estimate
+  ([tolerance](SPEC.md#92-tolerance-limits), [defects](SPEC.md#93-defects),
+  [coverage](SPEC.md#94-coverage)).
+- **Accounting and separation.** Every input point receives exactly one disposition (non-finite,
+  outside the region of interest, or evaluated); deviation is measured only for evaluated points,
+  and no deviation-based exclusion is applied ([point accounting](SPEC.md#11-point-disposition-and-counts)).
+  The inspection path includes no simulator code and reads no ground truth
+  ([separation rule](SPEC.md#104-separation-of-ground-truth)); `structure_tests` checks this.
+
+## Architecture
+
+A modular C++17 code base: `core` (transforms, status, no dependencies, no file I/O) underlies `cad`,
+`io`, `registration`, `deviation`, `inspection` and `report`. Geometry and numerical computation use
+Eigen types throughout. **Only `adapters/` includes Open3D headers** and only Eigen types and plain
+arrays cross it. The `inspect` command composes the modules through a workflow library with no
+algorithm of its own. Synthetic generation (`sim`) and the validation executables sit outside the
+inspection path, which never links them. Results are published as structured artifacts with a
+provenance manifest. Module and execution-order diagrams: [architecture](docs/architecture.md).
+
+## Validation and experimental evidence
+
+Observations from small synthetic fixtures (three to five runs per condition), not performance
+guarantees. Cross-study summary and limits: [validation summary](docs/validation_summary.md).
+
+| Topic | Finding | Source |
+|---|---|---|
+| Numerical deviation | With the true alignment supplied, signed deviations match the analytic box distance to round-off (largest residual 7.1e-15 mm over five cases). Float32 candidate selection near coplanar ties reached 5.5e-9 mm in 3 of 7,253,499 evaluated points. Numerical residuals, not physical accuracy | [deviation](docs/deviation_validation.md) §2; [scan quality](docs/scan_quality_validation.md) §2.8 |
+| Automatic registration and failure handling | Clean inputs: 10 of 10 geometric successes (7 true pose, 3 symmetry-equivalent), median whole-part displacement 0.045 mm. Of 84 boundary runs, 33 were accepted (all geometrically correct) and 51 were explicit rejections. No operating envelope is qualified | [registration evaluation](docs/registration_evaluation.md) §6.1, §6.3, §6.5 |
+| Custom Eigen ICP vs Open3D | On clean inputs both point-to-point implementations gave the same median displacement, 0.061 mm, over four runs per method (two fixtures, two replicates): agreement, not a ranking | [registration evaluation](docs/registration_evaluation.md) §6.2 |
+| Tolerance-based inspection | Controlled fixtures reproduce PASS, FAIL (outward and inward), INSUFFICIENT COVERAGE, INCONCLUSIVE and registration failure (INCONCLUSIVE with a supplied alignment). Signed error equals injected noise (bias below 1 % of σ); noise near a third of the tolerance removes PASS | [inspection validation](docs/inspection_validation.md) §2; [scan quality](docs/scan_quality_validation.md) §2.2, §2.6 |
+| Defect detection | A region needs 25 connected exceedance points (configured). Over 330 runs **no PASS was issued for a non-compliant reference** (0 of 205), but 68 of those 205 were INCONCLUSIVE or INSUFFICIENT COVERAGE: this is not a detection rate and no minimum detectable defect size is claimed | [scan quality](docs/scan_quality_validation.md) §2.3, §2.5 |
+| Registration sensitivity | Distance changes by the normal component of a pose error. A −0.15 mm shift turned a non-compliant bump into PASS in 5 of 5 seeds; shifts above the tolerance gave false FAIL on a compliant part | [registration-metrology](docs/registration_metrology_validation.md) §2.2 |
+| ICP defect absorption | Started at the true alignment, ICP absorbed up to 1.5 % of localized defect peaks, 3.5–6.0 % of distributed Gaussian defects and 46–48 % of the peak of a face-wide 0.5 mm displacement (a shift of about 0.25 mm that moved the unaffected faces by up to 0.26 mm) | [registration-metrology](docs/registration_metrology_validation.md) §2.3 |
+| Candidate acceptance policy | *Original demonstration:* 5 of 7 cases accepted instead of 2 (A, D and G newly accepted). *Independent trials (24 runs, new seeds):* 15 accepted instead of 18, no gain. *Wrong-minimum stress (16 ICP runs):* original gates accepted 8 of 8 incorrect minima, the candidate criterion 0 of 8. The benefit is rejection of wrong minima, not higher acceptance | [policy evaluation](docs/package_policy_evaluation.md) §3, §4; [summary](docs/validation_summary.md) §6.2 |
+
+**Registration acceptance, correct physical pose and metrological suitability are different
+properties.** `SUCCESS` means the configured gates were met. It does not mean the pose is correct,
+and a correct pose is not necessarily suitable for the tolerance:
+
+| Case | Accepted | Physical pose | Suitable for the tolerance |
+|---|---|---|---|
+| Wrong-corner and 90° initializations, original gates | yes | wrong | no |
+| Box, symmetry-equivalent alignments | yes | surface fit correct, location at a symmetric image | deviations and verdicts correct, defect localized at its image |
+| Package case G | yes | correct corner, 0.104 mm from the truth | **no**: 1.04 tolerances |
+
+`inspect` has no ground truth and cannot measure pose error; pose error exists only in synthetic
+validation runs.
+
+## Build and quick start
+
+**Requirements.** C++17 compiler (GCC 15.2.0 in the final verification); CMake, minimum **3.18**
+(`CMakeLists.txt`; **4.2.3** in the final verification); Open3D **0.19.0** prebuilt (cxx11-abi), found
+through `CMAKE_PREFIX_PATH`, including its **bundled Eigen headers**, which the build requires;
+GoogleTest for the test targets. Python 3 (standard library only) is optional. Execution is
+**CPU-only** with no network or GUI.
+
+```bash
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<OPEN3D_PREFIX>
 cmake --build build-release -j4
 ```
 
-Without `CMAKE_BUILD_TYPE` the build has no optimization flags and records `build_type` as `null` in
-the manifest. Verified clean builds of the final source: default 168.6 s and Release 238.3 s at `-j4`,
-both with 0 compiler warnings. Build outputs are git-ignored.
+Without `CMAKE_BUILD_TYPE` the build has no optimization flags and `manifest.json` records
+`build_type` as `null`. Both verified configurations built without compiler warnings under the tested
+GCC configuration; build times are in [final system verification](docs/final_system_verification.md).
 
-## 11. Quick start
+**Quick start.** The demonstration scans are generated, not tracked (`results/` is git-ignored). From
+the repository root, generate the seven cases, then inspect two of them. The script runs
+single-thread, cross-checks the artifacts and compares a repeated run; its output directory must not
+exist.
 
-The demonstration scans are generated, not tracked: `results/` is git-ignored. From the repository
-root, after building, generate the seven demonstration cases (single-thread, with artifact
-cross-checks and a byte-for-byte repeat check; the output directory must not exist):
-
-```
+```bash
 scripts/run_package_demo.sh build-release/package_demo results/package_demo_candidate candidate
-```
-
-Then inspect the generated defect-free and dented scans through the production command:
-
-```
 export OMP_NUM_THREADS=1
-mkdir -p out/A out/C
-build-release/scan-to-cad-metrology inspect \
-    --cad data/fixtures/package_plcc_like_20x14x4.stl \
+mkdir -p results/quickstart/A results/quickstart/C
+build-release/scan-to-cad-metrology inspect --cad data/fixtures/package_plcc_like_20x14x4.stl \
     --scan results/package_demo_candidate/A_defect_free/input/scan_original.ply \
-    --config data/configs/package_demo_candidate.json --out-dir out/A        # exit 0, PASS
-build-release/scan-to-cad-metrology inspect \
-    --cad data/fixtures/package_plcc_like_20x14x4.stl \
+    --config data/configs/package_demo_candidate.json --out-dir results/quickstart/A   # exit 0, PASS
+build-release/scan-to-cad-metrology inspect --cad data/fixtures/package_plcc_like_20x14x4.stl \
     --scan results/package_demo_candidate/C_deep_dent/input/scan_original.ply \
-    --config data/configs/package_demo_candidate.json --out-dir out/C        # exit 3, FAIL
-python3 -I scripts/check_inspection_artifacts.py out/A
+    --config data/configs/package_demo_candidate.json --out-dir results/quickstart/C   # exit 3, FAIL
+python3 -I scripts/check_inspection_artifacts.py results/quickstart/A
 ```
 
-Open `out/A/report.html` in a browser for the human-readable report. Expected outcomes are those of
-[section 7](#7-semiconductor-package-demonstration) and `docs/final_system_verification.md` §6
-(case A: 36000 = 0 + 13634 + 22366; case C: 36000 = 0 + 13630 + 22370).
+Open `results/quickstart/A/report.html` for the inspection summary. Expected ledgers: case A
+36000 = 0 + 13634 + 22366, case C 36000 = 0 + 13630 + 22370. All four flags are required and the
+output directory must exist. Existing artifact names are rejected by a precheck before any work; this
+is not a protection against concurrent writers. The configuration schema, scan format rules and
+unit-mismatch handling are in the [`inspect` command reference](docs/inspection_command.md); the
+package configuration is one validated example, not a recommended default. `simulate` generates
+synthetic scans (`scan-to-cad-metrology simulate --help`); commands for the validation studies are in
+[reproduction](docs/validation_summary.md#10-reproduction).
 
-Other documented generation commands:
+**Tests.** `cd build-release && ctest --output-on-failure`. Tests use fixed seeds and no
+`std::random_device`, and check invariants numerically (orthonormality, `det R = +1`, `T · T⁻¹ ≈ I`,
+ledger equality). Fixed seeds do not by themselves make execution deterministic: byte-identical
+artifacts were verified with `OMP_NUM_THREADS=1` on the demonstration cases A, C and E, not under the
+default thread setting, where 2 of 14 repeated runs of one input gave a different registration. A
+single-thread setting is not a reproducibility guarantee for every input and configuration
+([record](docs/final_system_verification.md#8-dependencies-and-reproducibility)).
 
-| Purpose | Command |
+## Output artifacts and verdicts
+
+| Artifact | Content |
 |---|---|
-| Synthetic scan of the box fixture with a defect, noise and outliers | `scripts/run_simulate_demo.sh build-release/scan-to-cad-metrology results/simulate_demo` |
-| Deviation validation against the analytic box distance | `scripts/run_deviation_validation.sh build-release/deviation_validation results/deviation_validation` |
-| Six verdict fixtures | `scripts/run_inspection_validation.sh build-release/inspection_validation results/inspection_validation` |
+| `result.json` | Verdict (or `null`), transform, registration status and metrics, deviation mode and statistics, point accounting, coverage, defect regions, parameters, versions. Published last; the completion marker |
+| `deviations.csv` | One row per input point: disposition, measurement status, aligned coordinates, deviation, tolerance classification |
+| `heatmap.ply` | Evaluated points in CAD-aligned coordinates, coloured over a configured display range. **The display range is a visualization setting, not the inspection tolerance.** Absent when no vertex is eligible |
+| `report.html` | Single-file HTML inspection summary (deviation mode, verdict and reasons) that links to the associated artifacts |
+| `manifest.json` | Input names, sizes and SHA-256, normalized command line, seeds, software versions, build type, `OMP_NUM_THREADS`; no timestamps, absolute paths or ground truth |
 
-The full list of study commands is in `docs/validation_summary.md`.
+Publication order: `deviations.csv`, `heatmap.ply`, `report.html`, `manifest.json`, `result.json`. A
+registration failure publishes only `report.html`, `manifest.json` and `result.json`. Formats:
+[output formats](SPEC.md#18-output-formats).
 
-## 12. The `inspect` command
-
-```
-scan-to-cad-metrology inspect --cad <file.stl> --scan <file.ply|file.pcd>
-                              --config <file.json> --out-dir <directory>
-scan-to-cad-metrology inspect --help
-```
-
-All four flags are required. The output directory must exist and must not already contain any of the
-five artifacts; existing files are never overwritten. Exit codes are listed in
-[section 6](#6-deviation-tolerance-coverage-and-verdicts). The configuration schema, scan format rules
-and unit-mismatch handling are documented in [`docs/inspection_command.md`](docs/inspection_command.md).
-
-[`data/configs/package_demo_candidate.json`](data/configs/package_demo_candidate.json) is the declared
-configuration of the package demonstration, scaled to a 20 × 14 × 4 mm part. It is an example of one
-validated configuration, not a recommended default. Registration parameters, tolerance and coverage
-settings must be chosen for the part being inspected.
-
-The same executable provides `simulate` for deterministic synthetic scan generation with separately
-recorded ground truth (`scan-to-cad-metrology simulate --help`).
-
-## 13. Output artifacts
-
-| Artifact | Purpose |
+| Exit code | Outcome |
 |---|---|
-| `result.json` | Verdict (or `null`), transform, registration status and metrics, deviation mode and statistics, point ledger, coverage, defect regions, effective parameters, versions. Published last; the completion marker |
-| `deviations.csv` | One row per input point with its disposition, aligned CAD-frame coordinates, deviation and tolerance classification |
-| `heatmap.ply` | Evaluated points in CAD-aligned coordinates, coloured by deviation over a configured display range (not a tolerance) |
-| `report.html` | Self-contained report with the deviation mode, verdict and reasons; generated for every verdict and every registration failure |
-| `manifest.json` | Input file names, sizes and SHA-256, normalized command line, seeds, software versions, build type, `OMP_NUM_THREADS`; no timestamps, absolute paths or ground truth |
+| 0 | PASS |
+| 3 | FAIL |
+| 4 | INSUFFICIENT COVERAGE |
+| 7 | INCONCLUSIVE: unresolved measurements (for example out-of-tolerance points outside any accepted defect region) and no confirmed defect |
+| 5 | registration failure; `verdict` is `null` |
+| 2 | input or configuration error |
+| 6 | internal error, including a failure to publish the artifacts |
 
-A registration failure publishes only `report.html`, `manifest.json` and `result.json`. For case A
-the output sizes are 10.8 MB (`deviations.csv`), 1.5 MB (`heatmap.ply`), about 15 kB each for
-`report.html` and `result.json`, and 2.1 kB for `manifest.json`. Formats are specified in SPEC §18.
+Precedence: registration failure (no verdict), INSUFFICIENT COVERAGE, FAIL, INCONCLUSIVE, PASS. Any
+out-of-tolerance, query-failed or indeterminate evaluated point blocks PASS.
 
-## 14. Testing and reproducibility
+## Limitations
 
-```
-cd build-release && ctest --output-on-failure
-```
+- **Evidence scope.** Two small planar fixtures and one convex package body with simulated scans:
+  no physical-scanner validation, no certified dimensional accuracy, and parameters that are
+  experiment parameters rather than manufacturing specifications.
+- **Registration.** No automatic-registration operating envelope is qualified; acceptance changed
+  with small input changes. Acceptance does not establish the correct physical pose. Symmetric parts
+  can be accepted at a symmetry-equivalent pose with the defect localized at its image, and ICP can
+  absorb genuine surface deformation into the pose.
+- **Measurement.** Point-to-surface deviation only: no flatness, warpage, coplanarity or other GD&T
+  characteristic. Float32 candidate-triangle selection can pick a neighbouring triangle near ties.
+  Coverage is a sampling-based estimate, not scanner visibility. The unit check is one-sided, and
+  the input recheck in the manifest detects modification during a run; it is not a snapshot.
+- **Inputs.** Open3D 0.19.0 rejects an ASCII PLY containing `inf` (use binary PLY or PCD). STEP, IGES
+  and B-rep input, learned models, GPU execution and a graphical interface are out of scope.
+- **Reproducibility and performance.** Byte-identical results were verified only single-threaded;
+  performance was measured for one case, one thread setting and one machine.
+- **Verification gaps.** INCONCLUSIVE is not exercised by a command-level run (the outlier scenario
+  is rejected by registration), and a build with the simulator excluded from the inspection build
+  was not performed ([record](docs/final_system_verification.md#12-known-limitations-and-remaining-risks)).
 
-At the verification of the final source, both the default and Release builds passed all 15 CTest
-targets and 745 GoogleTest cases with none failed or skipped in the Release run (Release test time
-22.8 s; default build 207.5 s). The skipped-case count of the default build was not enumerated
-separately. Labels in use are `unit`, `integration` and `validation`. Tests cover transforms, Kabsch
-degeneracy, ICP, the registration status mapping, deviation, tolerance, verdict precedence, the point
-ledger, output formats, module separation (`tests/structure`) and the command. Tests are
-deterministic: fixed seeds, no `std::random_device` for reported results, and numerical-invariant
-checks (orthonormality, `det R = +1`, `T · T⁻¹ ≈ I`, ledger equality). Numerical test bounds (SPEC
-§15.1) and manufacturing tolerances are separate domains with no shared constants.
+## Documentation
 
-**Single-thread reproducibility.** Byte-identical artifacts are verified only with
-`OMP_NUM_THREADS=1`, the same inputs, configuration, binary and machine. With the default thread
-count, the same command and input gave a different registration in 2 of 14 runs; with
-`OMP_NUM_THREADS=1` all 14 were byte-identical (SPEC §22). The variation arises before ICP in code the
-project does not parallelize itself and was not isolated further. This multithreading limitation is
-retained: multi-thread results should not be assumed reproducible. For package cases A, C and E, the
-default and Release builds produced byte-identical `deviations.csv`, `heatmap.ply`, `report.html` and
-`result.json`; only `manifest.json` differs, by the recorded build type. That is an observation for
-those three single-thread cases, not a guarantee across build types.
-
-```
-scripts/run_inspect_reproducibility.sh build-release/scan-to-cad-metrology
-```
-
-This runs cases A, C and E twice, checks exit codes, artifact consistency, input hashes against
-`sha256sum` and the ledger identity, and compares artifacts byte for byte. It reads the generated
-demonstration inputs from [section 11](#11-quick-start).
-
-## 15. Repository structure
-
-```
-SPEC.md             authoritative specification
-CMakeLists.txt      build and CTest registration
-src/, include/      modules: core, io, cad, sim, registration, deviation, inspection,
-                    report, cli, validation
-adapters/           the only code that includes Open3D headers
-apps/               validation and demonstration executables
-tests/              GoogleTest sources, one directory per module
-data/               fixtures (STL) and the example inspection configuration
-scripts/            run scripts; Python 3 checks and plotting (standard library only)
-docs/               validation reports, command reference, figures
-```
-
-## 16. Known limitations
-
-- Evidence is synthetic and limited to small planar fixtures. There is no physical scanner validation,
-  no accuracy against a physical reference and no certified dimensional accuracy.
-- No automatic-registration operating envelope is qualified. Acceptance is sensitive to small input
-  changes, and partial views and outliers were not accepted in the evaluated package runs.
-- Registration acceptance does not establish pose accuracy; absorbed poses and symmetry-equivalent
-  poses can be accepted. `inspect` cannot measure pose error.
-- Symmetric parts can be registered to a symmetry-equivalent pose that gives correct deviations at the
-  wrong physical location.
-- Byte-identical results hold only with `OMP_NUM_THREADS=1`; multithreaded runs can change the
-  registration.
-- Performance was measured for one case, one thread setting and one machine. It is not a real-time or
-  throughput claim.
-- The pipeline computes point-to-surface deviation, not flatness, warpage, coplanarity or other GD&T
-  characteristics. Coverage is a sampling-based estimate, and the unit check is one-sided.
-- Float32 candidate selection in the distance query is a documented limitation near ties.
-- Open3D 0.19.0 rejects an ASCII PLY containing `inf`; use binary PLY or PCD.
-- `INCONCLUSIVE` is not exercised by a command-level run; the outlier scenario (F) is rejected by
-  registration, so outlier retention through deviation is verified at fixture level.
-- The manifest input recheck detects modification during a run and is not an immutable snapshot.
-- The documentation of every fixture tolerance and a build with the simulator excluded were not
-  re-verified in the final verification (`docs/final_system_verification.md` §12).
-- Scan and CAD inputs are limited to the formats in [section 2](#2-inputs-and-outputs); STEP, IGES,
-  B-rep, GPU execution and a graphical interface are out of scope (SPEC §1.3).
-
-## 17. Documentation
-
-| Document | Content |
+| Document | Description |
 |---|---|
-| [`SPEC.md`](SPEC.md) | Authoritative specification, acceptance criteria (§22), traceability (§23) |
-| [`docs/final_system_verification.md`](docs/final_system_verification.md) | Build, test, command-level and performance verification of the final source |
-| [`docs/inspection_command.md`](docs/inspection_command.md) | `inspect` contract: exit codes, configuration schema, scan formats, provenance |
-| [`docs/validation_summary.md`](docs/validation_summary.md) | Index and synthesis of all validation studies and reproduction commands |
-| [`docs/registration_evaluation.md`](docs/registration_evaluation.md) | Automatic registration, comparative ICP, robustness screening, runtime |
-| [`docs/deviation_validation.md`](docs/deviation_validation.md) | Deviation accuracy against an analytic reference |
-| [`docs/inspection_validation.md`](docs/inspection_validation.md) | Six controlled verdict fixtures |
-| [`docs/scan_quality_validation.md`](docs/scan_quality_validation.md) | Noise, outliers, density, defect size and coverage |
-| [`docs/registration_metrology_validation.md`](docs/registration_metrology_validation.md) | Alignment sensitivity and ICP defect absorption |
-| [`docs/package_inspection_demo.md`](docs/package_inspection_demo.md) | Semiconductor package demonstration |
-| [`docs/package_policy_evaluation.md`](docs/package_policy_evaluation.md) | Evaluation of the candidate registration acceptance policy |
-| [`docs/registration_demonstrations.md`](docs/registration_demonstrations.md) | Earlier registration demonstration executables |
+| [Specification](SPEC.md) | Authoritative requirements, acceptance criteria and traceability |
+| [Architecture](docs/architecture.md) | Module structure and `inspect` execution order |
+| [`inspect` command reference](docs/inspection_command.md) | Exit codes, configuration schema and scan formats |
+| [Validation summary](docs/validation_summary.md) | Cross-study evidence, limits and reproduction commands |
+| [Final system verification](docs/final_system_verification.md) | Build, test, command-level and runtime records |
+| [Package demonstration](docs/package_inspection_demo.md) and [policy evaluation](docs/package_policy_evaluation.md) | Seven-case demonstration and candidate acceptance policy |
+| [Registration evaluation](docs/registration_evaluation.md) and [registration-metrology experiments](docs/registration_metrology_validation.md) | Automatic registration, comparative ICP, alignment sensitivity and ICP defect absorption |
+| [Deviation](docs/deviation_validation.md), [inspection](docs/inspection_validation.md) and [scan-quality](docs/scan_quality_validation.md) validation | Deviation accuracy, verdict fixtures, noise, outliers, density and coverage |

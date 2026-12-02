@@ -7,6 +7,10 @@ artifacts §18); this document describes the repository as built and does not re
 specification. Link dependencies are taken from `CMakeLists.txt`; the execution order is taken from
 `src/cli/inspect_command.cpp`, `src/cli/inspection_workflow.cpp` and the components they call.
 
+The two Mermaid diagrams below were checked against `CMakeLists.txt` and the sources by text
+comparison (link edges and call order). They have not been rendered and visually inspected in the
+repository tooling, and a renderer may lay them out differently from the intended reading.
+
 ## 1. System architecture
 
 Two relationship types are drawn and must not be confused:
@@ -135,10 +139,10 @@ flowchart LR
   ordinary scan file whose origin is declared by `scan_source` in the configuration (SPEC §4.3).
 - **Operational versus validation.** The operational application is the `inspect` command and the
   libraries it links. Synthetic generation (`simulate`, `sim`) and the evaluation executables
-  (`registration_demo`, `auto_registration_validation`, `registration_benchmark`,
-  `deviation_validation`, `inspection_validation`, `scan_quality_experiments`,
-  `registration_metrology_experiments`, `package_demo`, `package_policy_evaluation`) are separate
-  targets. The package demonstration additionally keeps its operational step
+  (`registration_demo`, `registration_benchmark`, `deviation_validation`, `inspection_validation`,
+  `scan_quality_experiments`, `registration_metrology_experiments`, `package_demo`,
+  `package_policy_evaluation`, and the earlier `auto_registration_validation`, a superseded demonstration described in
+  `docs/registration_evaluation.md` section 11) are separate targets. The package demonstration additionally keeps its operational step
   (`package_demo_inspection.cpp`, no simulator header) apart from its scenario harness
   (`package_demo_scenarios.cpp`, which owns the simulator and the truth).
 
@@ -243,17 +247,14 @@ flowchart TD
   `T_scan_to_cad_true` or `T_cad_to_scan_true`. A synthetic scan is processed exactly like a real
   one (SPEC §10.4).
 
-## 3. Source files inspected
+## 3. Sources of this description
 
-`CLAUDE.md`, `SPEC.md` (§1 to §5 read; later sections not read in full and cited through the code that
-references them), `README.md` (checked for existing diagrams: none), `CMakeLists.txt`, `src/main.cpp`,
-`src/cli/inspect_command.cpp`, `src/cli/inspection_workflow.cpp`,
-`include/cli/inspection_workflow.hpp`, `include/cli/simulate_command.hpp`,
-`src/registration/auto_registration.cpp`, `src/registration/preprocessing.cpp`,
-`src/registration/ransac_global.cpp`, `include/adapters/point_cloud_features.hpp`,
-`include/deviation/signed_deviation.hpp`, `src/inspection/inspection_verdict.cpp`,
-`src/report/inspection_report.cpp`, `src/report/inspection_publish.cpp`,
-`src/validation/package_demo_inspection.cpp`, `src/validation/package_demo_scenarios.cpp`,
-`tests/structure/test_module_separation.cpp` and `docs/inspection_command.md`. Include relationships
-were additionally checked by searching `src/`, `include/` and `adapters/` for Open3D and adapter
-includes.
+`CMakeLists.txt` (link relationships), `src/main.cpp`, `src/cli/inspect_command.cpp`,
+`src/cli/inspection_workflow.cpp`, `include/cli/inspection_workflow.hpp`,
+`include/cli/simulate_command.hpp`, `src/registration/auto_registration.cpp`,
+`src/registration/preprocessing.cpp`, `src/registration/ransac_global.cpp`,
+`include/adapters/point_cloud_features.hpp`, `include/deviation/signed_deviation.hpp`,
+`src/inspection/inspection_verdict.cpp`, `src/report/inspection_report.cpp`,
+`src/report/inspection_publish.cpp`, `src/validation/package_demo_inspection.cpp`,
+`src/validation/package_demo_scenarios.cpp`, `tests/structure/test_module_separation.cpp` and
+`docs/inspection_command.md`. Specification sections are cited inline and are authoritative.
