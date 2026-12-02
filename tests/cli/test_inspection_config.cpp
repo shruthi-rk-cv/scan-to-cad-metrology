@@ -90,8 +90,7 @@ TEST(InspectionConfig, UnknownFieldsAreErrorsAtEveryLevel) {
     expect_error(mutate("\"tau_rel\": 0.001, \"tau_abs\": 1e-06,", "\"tau_rel\": 0.001, \"tau_abs\": 1e-06, \"s\": 1,"), "registration.global.kabsch.s");
     // The coordinate scale is derived, so supplying it is an unknown field.
     expect_error(mutate("\"tau_abs\": 1e-06,", "\"tau_abs\": 1e-06, \"coordinate_scale_mm\": 20,"), "coordinate_scale_mm");
-    // Outlier diagnostics are not implemented: no configuration block exists for them.
-    expect_error(mutate("\"output\": {", "\"outlier_diagnostics\": {\"radius_mm\": 1}, \"output\": {"), "outlier_diagnostics");
+    expect_error(mutate("\"output\": {", "\"outlier_diagnostics\": {\"radius_mm\": 1, \"x\": 2}, \"output\": {"), "outlier_diagnostics.x");
 }
 
 TEST(InspectionConfig, DuplicateKeysAndMalformedJsonAreErrors) {
@@ -143,6 +142,41 @@ TEST(InspectionConfig, UnitsAndScanSourceAreExplicitAndStrict) {
     EXPECT_EQ(c.cad_unit, LengthUnit::Millimetre);
     EXPECT_EQ(c.scan_unit, LengthUnit::Centimetre);
     expect_error(mutate("{\"cad\": \"mm\", \"scan\": \"mm\"}", "{\"cad\": \"mm\"}"), "units.scan");
+}
+
+TEST(InspectionConfig, OutlierDiagnosticsAreOptionalAndValidated) {
+    InspectionConfig c;
+    ASSERT_TRUE(parse_inspection_config(base_text(), c).is_ok());
+    EXPECT_FALSE(c.outlier_radius_mm.has_value());  // absent: disabled (SPEC §11.5)
+    const std::string output = "  \"output\":";
+    const auto with = [&](const std::string& block) {
+        return mutate(output, "  \"outlier_diagnostics\": " + block + ",\n" + output);
+    };
+    ASSERT_TRUE(parse_inspection_config(with("{\"radius_mm\": 0.75}"), c).is_ok());
+    ASSERT_TRUE(c.outlier_radius_mm.has_value());
+    EXPECT_EQ(*c.outlier_radius_mm, 0.75);
+    expect_error(with("{\"radius_mm\": 0}"), "outlier_diagnostics.radius_mm");
+    expect_error(with("{\"radius_mm\": -1}"), "outlier_diagnostics.radius_mm");
+    expect_error(with("{}"), "outlier_diagnostics.radius_mm");
+    expect_error(with("{\"radius_mm\": 1, \"other\": 2}"), "outlier_diagnostics.other");
+    expect_error(with("{\"radius_mm\": \"1\"}"), "outlier_diagnostics.radius_mm");
+}
+
+TEST(InspectionConfig, UnitMismatchActionDefaultsToWarnAndIsStrict) {
+    InspectionConfig c;
+    ASSERT_TRUE(parse_inspection_config(base_text(), c).is_ok());
+    EXPECT_EQ(c.unit_mismatch_action, UnitMismatchAction::Warn);
+    const std::string units = "{\"cad\": \"mm\", \"scan\": \"mm\"}";
+    ASSERT_TRUE(parse_inspection_config(
+                    mutate(units, "{\"cad\": \"mm\", \"scan\": \"mm\", \"on_suspected_mismatch\": \"ABORT\"}"), c)
+                    .is_ok());
+    EXPECT_EQ(c.unit_mismatch_action, UnitMismatchAction::Abort);
+    ASSERT_TRUE(parse_inspection_config(
+                    mutate(units, "{\"cad\": \"mm\", \"scan\": \"mm\", \"on_suspected_mismatch\": \"WARN\"}"), c)
+                    .is_ok());
+    EXPECT_EQ(c.unit_mismatch_action, UnitMismatchAction::Warn);
+    expect_error(mutate(units, "{\"cad\": \"mm\", \"scan\": \"mm\", \"on_suspected_mismatch\": \"abort\"}"),
+                 "units.on_suspected_mismatch");
 }
 
 TEST(InspectionConfig, RoiIsOptionalAndValidated) {

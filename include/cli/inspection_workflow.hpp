@@ -56,6 +56,7 @@
 #include "inspection/surface_coverage.hpp"
 #include "inspection/tolerance_band.hpp"
 #include "registration/auto_registration.hpp"
+#include "registration/registration_status.hpp"
 #include "report/deviation_export.hpp"
 #include "report/deviation_heatmap.hpp"
 #include "report/inspection_report.hpp"
@@ -85,10 +86,14 @@ struct CadReferenceView {
     const MeshDistanceIndex& index;
     const MeshPseudonormals& pseudonormals;
     const DeviationModeDecision& decision;
+    // Optional CAD validation evidence for the report's cad_validation block
+    // (SPEC §18.1). Null for callers without it: the block is then reported
+    // as unavailable, never fabricated.
+    const MeshValidationReport* validation = nullptr;
 };
 
 [[nodiscard]] inline CadReferenceView view_of(const CadReference& c) {
-    return CadReferenceView{c.mesh, c.index, c.pseudonormals, c.decision};
+    return CadReferenceView{c.mesh, c.index, c.pseudonormals, c.decision, &c.validation};
 }
 
 // Everything of an inspection except the registration parameters.
@@ -101,6 +106,19 @@ struct InspectionSettings {
     CoverageParameters coverage;
     HeatmapConfig heatmap;
     ArtifactNames artifacts;
+    // Optional report metadata (absent: reported as unavailable; nothing is
+    // fabricated for callers without file-backed inputs).
+    std::optional<InputProvenance> inputs;
+    std::optional<VersionInfo> versions;
+    std::optional<std::vector<ParameterEntry>> parameters;
+    std::optional<UnitCheckReport> unit_check;
+    // Optional outlier diagnostics (SPEC §11.5): the configured radius.
+    std::optional<double> outlier_radius_mm;
+    // Report warnings determined before the workflow (for example the unit check).
+    std::vector<std::string> warnings;
+    // Set by run_inspection_workflow from the registration working cloud.
+    std::optional<WorkingCloudAccounting> working_cloud;
+    std::optional<SupportExclusionReport> support_exclusion;
 };
 
 // Measurement and inspection chain for one alignment, or the failure model when
@@ -125,14 +143,19 @@ struct WorkflowOutcome {
     std::size_t registration_point_count = 0;
     std::size_t registration_excluded_non_finite = 0;
     std::optional<double> coarse_rmse_mm;  // recorded whenever the coarse evaluation ran
+    // SPEC §8.5 / §17 classification of the registration (set whenever the
+    // registration ran, also when the workflow returns an error Status).
+    registration::RegistrationClassification classification;
     InspectionReportModel model;           // failure model when not accepted
 };
 
-// A registration failure is not an error: the Status is OK and `out.model` is
-// the failure model. A non-OK Status is a configuration or internal error. When
-// the registration parameters are rejected (AutoRegistrationOutcome::
-// InvalidParameters) the Status is an error and `out.outcome` is set to that
-// outcome with `out.diagnostics.message`; otherwise `out` is unchanged on error.
+// A registration failure (classification category SpecStatus or UnmappedFailure)
+// is not an error: the Status is OK and `out.model` is the failure model. A
+// non-OK Status is a configuration error (category ConfigError, for example
+// AutoRegistrationOutcome::InvalidParameters) or an internal error (category
+// InternalError); in both cases no report model is built, `out.outcome`,
+// `out.diagnostics` and `out.classification` are set, and the caller must not
+// publish a registration-failure report. Other errors leave `out` unchanged.
 [[nodiscard]] Status run_inspection_workflow(const CadReferenceView& cad, const PointCloud& scan,
                                              const PointCloud& cad_reference_cloud,
                                              registration::AutoRegistrationParameters params,

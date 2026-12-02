@@ -44,6 +44,10 @@ namespace scan_to_cad {
 
 inline constexpr std::uint64_t kInspectionConfigSchemaVersion = 1;
 
+// Action when the unit plausibility check triggers (SPEC §17). Absent in the
+// configuration means Warn.
+enum class UnitMismatchAction { Warn, Abort };
+
 struct InspectionConfig {
     std::string component_id;
     LengthUnit cad_unit = LengthUnit::Millimetre;
@@ -57,6 +61,10 @@ struct InspectionConfig {
     std::size_t cad_sample_count = 0;
     std::uint64_t cad_sample_seed = 0;
     double heatmap_range_mm = 0.0;
+    UnitMismatchAction unit_mismatch_action = UnitMismatchAction::Warn;
+    // Optional (SPEC §11.5): diagnostic radius in mm; absent disables the
+    // outlier diagnostics. It is not a tolerance (SPEC §12).
+    std::optional<double> outlier_radius_mm;
     // coordinate_scale_mm of both Kabsch blocks is 0 here (derived by the workflow).
     registration::AutoRegistrationParameters registration;
 };

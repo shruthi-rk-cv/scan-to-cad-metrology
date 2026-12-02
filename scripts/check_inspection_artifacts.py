@@ -85,7 +85,7 @@ def main():
     check(p.hrefs.get("link-json") == art["json"]["file"], "HTML JSON link differs")
 
     reg = j["registration"]
-    check(reg["spec_status"] is None, "spec_status must be null")
+    check_registration_status(reg, j["verdict"])
     check(ids.get("registration-succeeded") == ("true" if reg["succeeded"] else "false"),
           "HTML registration status differs")
 
@@ -101,7 +101,10 @@ def main():
         check(art["csv"]["file"] is None and art["ply"]["file"] is None,
               "CSV and PLY must not be listed")
         names = sorted(os.listdir(directory))
-        check(names == sorted([art["html"]["file"], art["json"]["file"]]),
+        expected = [art["html"]["file"], art["json"]["file"]]
+        if art["manifest"]["file"] is not None:
+            expected.append(art["manifest"]["file"])
+        check(names == sorted(expected),
               "unexpected files after a registration failure: " + str(names))
         return finish()
 
@@ -207,7 +210,98 @@ def main():
     check(h["vertices"] + h["omitted_non_finite_scan"] + h["omitted_outside_roi"] + h["omitted_non_finite_aligned"]
           == inp["input_points"], "heatmap omission identity")
     check(h["omitted_outside_roi"] == inp["excluded_outside_roi"], "heatmap outside-ROI omission")
+    check_metadata(j, art, directory, ids)
     return finish()
+
+
+SPEC_STATUSES = {"SUCCESS", "NO_FEATURE_CORRESPONDENCES", "NO_RANSAC_CONSENSUS",
+                 "ESTIMATOR_DEGENERATE", "ICP_NOT_CONVERGED", "ICP_QUALITY_FAILED",
+                 "ICP_DIVERGED", "NON_FINITE"}
+FAILURE_CATEGORIES = {"SUCCESS", "SPEC_STATUS_FAILURE", "UNMAPPED_REGISTRATION_FAILURE"}
+
+
+def check_registration_status(reg, verdict):
+    """SPEC 8.5: a status other than SUCCESS is a failure and never a verdict."""
+    st = reg["spec_status"]
+    if reg["source"] == "SUPPLIED_ALIGNMENT":
+        check(st is None, "a supplied alignment has no SPEC 8.5 status")
+        return
+    if reg["failure_category"] is None:  # the caller did not classify the registration
+        check(st is None, "an unclassified registration carries no status")
+        return
+    check(reg["failure_category"] in FAILURE_CATEGORIES,
+          "registration failure_category is not publishable: %r" % reg["failure_category"])
+    if reg["succeeded"]:
+        check(st == "SUCCESS" and reg["failure_category"] == "SUCCESS", "success status")
+    else:
+        check(st is None or (st in SPEC_STATUSES and st != "SUCCESS"), "failure status %r" % st)
+        check((st is None) == (reg["failure_category"] == "UNMAPPED_REGISTRATION_FAILURE"),
+              "unmapped category iff spec_status is null")
+        check(verdict is None, "no verdict after a registration failure")
+        check(bool(reg["stage_outcome"]) and bool(reg["status_reason"]), "stage outcome and reason")
+
+
+def check_metadata(j, art, directory, ids):
+    """SPEC 18.1/18.5: input hashes, manifest consistency, working cloud, diagnostics."""
+    reg = j["registration"]
+    wc = reg.get("working_cloud")
+    if wc is not None:
+        check(wc["original_scan_points"] == wc["finite_points_used"] + wc["excluded_non_finite"],
+              "working cloud identity")
+        check(wc["is_ledger_disposition"] is False, "working cloud is not a ledger disposition")
+        if j["point_accounting"] is not None:
+            inp = j["point_accounting"]["input_population"]
+            check(wc["original_scan_points"] == inp["input_points"], "working cloud vs input points")
+            check(wc["excluded_non_finite"] <= inp["excluded_non_finite"],
+                  "registration non-finite exclusions exceed the ledger count")
+    # outlier diagnostics status
+    st = j["outlier_diagnostics_status"]
+    check(st in ("NOT_CONFIGURED", "COMPUTED", "UNAVAILABLE_REGISTRATION_FAILED"), "outlier status")
+    check((j["outlier_diagnostics"] is not None) == (st == "COMPUTED"), "outlier section vs status")
+    if st == "COMPUTED":
+        o = j["outlier_diagnostics"]
+        check(o["authoritative"] is False, "outlier diagnostics must be non-authoritative")
+        check(o["beyond_radius_count"] == sum(o["beyond_radius_by_tolerance_state"].values()),
+              "outlier tolerance cross-tabulation")
+        check(o["beyond_radius_count"] == sum(o["beyond_radius_by_region_membership"].values()),
+              "outlier membership cross-tabulation")
+        check(o["evaluated_with_valid_measurement"] + o["query_failed"] == o["evaluated_points"],
+              "outlier denominator")
+        check(ids.get("outlier-status", "").startswith("COMPUTED"), "HTML outlier status")
+    else:
+        check(ids.get("outlier-status", "").startswith(st), "HTML outlier status")
+    # manifest
+    man = art["manifest"]["file"]
+    order = art["publication_order"]
+    check(("manifest" in order) == (man is not None), "publication order vs manifest")
+    if man is None:
+        return
+    check(order[-1] == "json" and order[-2] == "manifest", "manifest is published before result.json")
+    mtext = open(os.path.join(directory, man), encoding="utf-8").read()
+    check("NaN" not in mtext and "Infinity" not in mtext, "non-finite token in manifest")
+    m = json.loads(mtext, parse_constant=reject_constant, object_pairs_hook=no_duplicates)
+    check(m["schema_version"] == 1, "manifest schema_version")
+    check(j["input"] is not None, "result.json carries no input identities")
+    if j["input"] is not None:
+        for k in ("cad", "scan", "config"):
+            check(m["inputs"][k] == j["input"][k], "input identity differs between manifest and result: " + k)
+            h = m["inputs"][k]["sha256"]
+            check(re.fullmatch(r"[0-9a-f]{64}", h) is not None, "malformed sha256 " + k)
+    check(m["inputs"]["hash_algorithm"] == "SHA-256", "hash algorithm")
+    check(m["command"]["path_policy"] == "BASENAME_ONLY", "command path policy")
+    check(all("/" not in a for a in m["command"]["arguments"]), "command line contains a path")
+    check(m["scan_source"]["generation_seed"] is None
+          and m["scan_source"]["generation_seed_status"] == "NOT_DECLARED", "scan seed status")
+    if j["deviation_mode"] is not None:
+        check(m["deviation_mode"]["mode"] == j["deviation_mode"]["mode"], "manifest deviation mode")
+    check(j["versions"] is not None
+          and j["versions"]["open3d"] == m["software"]["open3d"]
+          and j["versions"]["eigen"] == m["software"]["eigen"], "versions differ between result and manifest")
+    check(j["parameters"] is not None and j["parameters"]["registration.ransac_seed"]
+          == m["seeds"]["registration.ransac_seed"], "seed differs between result and manifest")
+    check(j["cad_validation"] is not None, "cad_validation missing")
+    for forbidden in ("simulation", "ground_truth", "T_scan_to_cad_true", "T_cad_to_scan_true"):
+        check(forbidden not in mtext, "manifest mentions " + forbidden)
 
 
 def finish():

@@ -185,12 +185,76 @@ Status check_registration_descriptor(const InspectionReportInput& in) {
     return Status::ok();
 }
 
+bool finite_opt(const std::optional<double>& v) { return !v || std::isfinite(*v); }
+
+Status check_metadata(const InspectionReportInput& in) {
+    if (in.working_cloud) {
+        const WorkingCloudAccounting& w = *in.working_cloud;
+        if (w.original_scan_points != w.finite_points_used + w.excluded_non_finite) {
+            return Status::error(
+                "report: working cloud accounting violated (original_scan_points != "
+                "finite_points_used + excluded_non_finite)");
+        }
+    }
+    if (in.support_exclusion && !std::isfinite(in.support_exclusion->exclusion_fraction)) {
+        return Status::error("report: support exclusion fraction is not finite");
+    }
+    if (in.unit_check) {
+        const UnitCheckReport& u = *in.unit_check;
+        if (!finite_opt(u.cad_bbox_diagonal_mm) || !finite_opt(u.scan_bbox_diagonal_mm) ||
+            !finite_opt(u.extent_ratio) || !std::isfinite(u.upper_bound)) {
+            return Status::error("report: unit check carries a non-finite value");
+        }
+    }
+    if (in.parameters) {
+        std::vector<std::string> names;
+        for (const ParameterEntry& p : *in.parameters) {
+            if (p.name.empty()) return Status::error("report: empty parameter name");
+            if (const double* d = std::get_if<double>(&p.value); d && !std::isfinite(*d)) {
+                return Status::error("report: parameter '" + p.name + "' is not finite");
+            }
+            names.push_back(p.name);
+        }
+        std::sort(names.begin(), names.end());
+        if (std::adjacent_find(names.begin(), names.end()) != names.end()) {
+            return Status::error("report: duplicate parameter name");
+        }
+    }
+    if (in.inputs) {
+        for (const InputFileRecord* f : {&in.inputs->cad, &in.inputs->scan, &in.inputs->config}) {
+            if (f->sha256.size() != 64) return Status::error("report: malformed input SHA-256");
+        }
+    }
+    if (in.outlier_radius_mm) {
+        if (!std::isfinite(*in.outlier_radius_mm) || !(*in.outlier_radius_mm > 0.0)) {
+            return Status::error("report: invalid outlier diagnostic radius");
+        }
+        if (in.registration.succeeded != (in.outlier_result != nullptr)) {
+            return Status::error(
+                "report: outlier diagnostics must be supplied exactly when the radius is "
+                "configured and the registration succeeded");
+        }
+    } else if (in.outlier_result != nullptr) {
+        return Status::error("report: outlier diagnostics supplied without a configured radius");
+    }
+    if (in.cad_validation) {
+        const MeshValidationReport& v = in.cad_validation->validation;
+        if (!std::isfinite(v.total_area_mm2) || !std::isfinite(v.signed_volume_mm3)) {
+            return Status::error("report: CAD validation carries a non-finite value");
+        }
+    }
+    return Status::ok();
+}
+
 Status check_artifact_names(const InspectionReportInput& in) {
     Status s = validate_artifact_name(in.artifacts.html, "html");
     if (!s.is_ok()) return s;
     s = validate_artifact_name(in.artifacts.json, "json");
     if (!s.is_ok()) return s;
-    std::vector<std::string> used = {lower(in.artifacts.html), lower(in.artifacts.json)};
+    s = validate_artifact_name(in.artifacts.manifest, "json");
+    if (!s.is_ok()) return s;
+    std::vector<std::string> used = {lower(in.artifacts.html), lower(in.artifacts.json),
+                                     lower(in.artifacts.manifest)};
     if (in.registration.succeeded) {
         s = validate_artifact_name(in.artifacts.csv, "csv");
         if (!s.is_ok()) return s;
@@ -284,6 +348,8 @@ Status build_inspection_report_model(const InspectionReportInput& in,
     if (!s.is_ok()) return s;
     s = check_artifact_names(in);
     if (!s.is_ok()) return s;
+    s = check_metadata(in);
+    if (!s.is_ok()) return s;
 
     InspectionReportModel m;
     m.id = in.id;
@@ -294,6 +360,22 @@ Status build_inspection_report_model(const InspectionReportInput& in,
     m.coverage = in.coverage;
     m.heatmap_config = in.heatmap;
     m.artifacts = in.artifacts;
+    m.inputs = in.inputs;
+    m.cad_validation = in.cad_validation;
+    m.versions = in.versions;
+    m.parameters = in.parameters;
+    m.working_cloud = in.working_cloud;
+    m.support_exclusion = in.support_exclusion;
+    m.unit_check = in.unit_check;
+    if (in.outlier_radius_mm) {
+        m.outlier_radius_mm = in.outlier_radius_mm;
+        if (in.outlier_result != nullptr) {
+            m.outlier = *in.outlier_result;
+            m.outlier_status = OutlierDiagnosticsStatus::Computed;
+        } else {
+            m.outlier_status = OutlierDiagnosticsStatus::UnavailableRegistrationFailed;
+        }
+    }
 
     if (!in.registration.succeeded) {
         // No deviation stage runs on a failed registration (SPEC §8.5, §9.5).
@@ -484,10 +566,62 @@ void write_registration(JsonWriter& w, const InspectionReportModel& m) {
     w.begin_object("registration");
     w.field_bool("succeeded", r.succeeded);
     w.field_string("source", registration_source_name(r.source));
-    // SPEC 8.5 statuses cannot be derived from the component outcomes; no
-    // mapping is invented.
-    w.field_null("spec_status");
+    // SPEC §8.5 status as classified by the caller; null when none applies
+    // (unmapped failure, not classified, or a supplied alignment).
+    w.field_optional_string("spec_status", r.spec_status);
+    if (r.failure_category.empty()) {
+        w.field_null("failure_category");
+    } else {
+        w.field_string("failure_category", r.failure_category);
+    }
     w.field_string("component_outcome", r.component_outcome);
+    if (r.stage_outcome.empty()) {
+        w.field_null("stage_outcome");
+    } else {
+        w.field_string("stage_outcome", r.stage_outcome);
+    }
+    if (r.status_reason.empty()) {
+        w.field_null("status_reason");
+    } else {
+        w.field_string("status_reason", r.status_reason);
+    }
+    if (r.spec_status) {
+        w.field_bool("estimator_degenerate", *r.spec_status == "ESTIMATOR_DEGENERATE");
+    } else {
+        w.field_null("estimator_degenerate");
+    }
+    if (r.icp_iterations) {
+        w.field_u64("icp_iterations", *r.icp_iterations);
+    } else {
+        w.field_null("icp_iterations");
+    }
+    w.field_optional_double("coarse_inlier_rmse_mm", r.coarse_inlier_rmse_mm);
+    if (m.working_cloud) {
+        w.begin_object("working_cloud");
+        w.field_u64("original_scan_points", m.working_cloud->original_scan_points);
+        w.field_u64("finite_points_used", m.working_cloud->finite_points_used);
+        w.field_u64("excluded_non_finite", m.working_cloud->excluded_non_finite);
+        w.field_bool("is_ledger_disposition", false);
+        w.field_string("note",
+                       "registration-only copy of the scan (SPEC 8.1); every original point keeps "
+                       "its ledger disposition (SPEC 11.2)");
+        w.end_object();
+    } else {
+        w.field_null("working_cloud");
+    }
+    if (m.support_exclusion) {
+        w.begin_object("support_exclusion");
+        w.field_u64("downsampled_count", m.support_exclusion->downsampled_count);
+        w.field_u64("excluded_count", m.support_exclusion->excluded_count);
+        w.field_u64("retained_count", m.support_exclusion->retained_count);
+        w.field_double("exclusion_fraction", m.support_exclusion->exclusion_fraction);
+        w.field_double("cap", m.support_exclusion->cap);
+        w.field_u64("passes", m.support_exclusion->passes);
+        w.field_bool("is_ledger_disposition", false);
+        w.end_object();
+    } else {
+        w.field_null("support_exclusion");
+    }
     if (r.failed_component.empty()) {
         w.field_null("failed_component");
     } else {
@@ -522,6 +656,153 @@ void write_registration(JsonWriter& w, const InspectionReportModel& m) {
 
 }  // namespace
 
+namespace {
+
+void write_input_file(JsonWriter& w, const char* key, const InputFileRecord& f) {
+    w.begin_object(key);
+    w.field_string("file_name", f.file_name);
+    w.field_u64("size_bytes", f.size_bytes);
+    w.field_string("sha256", f.sha256);
+    w.end_object();
+}
+
+const char* outlier_status_name(OutlierDiagnosticsStatus s) {
+    switch (s) {
+        case OutlierDiagnosticsStatus::NotConfigured: return "NOT_CONFIGURED";
+        case OutlierDiagnosticsStatus::Computed: return "COMPUTED";
+        case OutlierDiagnosticsStatus::UnavailableRegistrationFailed:
+            return "UNAVAILABLE_REGISTRATION_FAILED";
+    }
+    return "";
+}
+
+void write_vec3_array(JsonWriter& w, const char* key, const Eigen::Vector3d& v) {
+    const double a[3] = {v.x(), v.y(), v.z()};
+    w.field_double_array(key, a, 3);
+}
+
+void write_cad_validation(JsonWriter& w, const InspectionReportModel& m) {
+    if (!m.cad_validation) {
+        w.field_null("cad_validation");
+        return;
+    }
+    const MeshValidationReport& v = m.cad_validation->validation;
+    const DeviationModeDecision& d = m.cad_validation->decision;
+    w.begin_object("cad_validation");
+    w.field_u64("vertex_count", v.vertex_count);
+    w.field_u64("triangle_count", v.triangle_count);
+    w.field_string("mesh_fingerprint_fnv1a64", hex64(v.mesh_fingerprint));
+    w.field_u64("zero_area_triangle_count", v.zero_area_triangle_count);
+    w.field_u64("boundary_edge_count", v.boundary_edge_count);
+    w.field_u64("non_manifold_edge_count", v.non_manifold_edge_count);
+    w.field_u64("inconsistent_edge_count", v.inconsistent_edge_count);
+    w.field_string("vertex_manifold", check_result_name(v.vertex_manifold));
+    w.field_string("self_intersection", check_result_name(v.self_intersection));
+    w.field_string("shell_nesting", check_result_name(v.shell_nesting));
+    w.field_bool("watertight", v.watertight);
+    w.field_bool("orientation_consistent", v.orientation_consistent);
+    w.field_bool("outward_oriented", v.outward_oriented);
+    w.field_u64("component_count", v.component_count);
+    w.field_double("total_area_mm2", v.total_area_mm2);
+    w.field_double("signed_volume_mm3", v.signed_volume_mm3);
+    write_vec3_array(w, "bounds_min_mm", v.bounds.min_mm);
+    write_vec3_array(w, "bounds_max_mm", v.bounds.max_mm);
+    w.begin_object("signed_distance_eligibility");
+    w.field_bool("eligible", d.mode == DeviationMode::Signed);
+    w.field_string("selected_mode", deviation_mode_name(d.mode));
+    w.field_bool("topology_prerequisites_met", d.topology_prerequisites_met);
+    w.field_bool("shell_nesting_inapplicable", d.shell_nesting_inapplicable);
+    w.field_string("sign_verification", check_result_name(d.sign_verification));
+    w.field_string_array("failed_checks", d.reasons);
+    w.end_object();
+    w.field_string_array("validation_warnings", v.warnings);
+    w.end_object();
+}
+
+void write_parameters(JsonWriter& w, const InspectionReportModel& m) {
+    if (!m.parameters) {
+        w.field_null("parameters");
+        return;
+    }
+    w.begin_object("parameters");
+    for (const ParameterEntry& p : *m.parameters) {
+        if (const double* d = std::get_if<double>(&p.value)) {
+            w.field_double(p.name.c_str(), *d);
+        } else if (const std::uint64_t* u = std::get_if<std::uint64_t>(&p.value)) {
+            w.field_u64(p.name.c_str(), *u);
+        } else if (const bool* b = std::get_if<bool>(&p.value)) {
+            w.field_bool(p.name.c_str(), *b);
+        } else {
+            w.field_string(p.name.c_str(), std::get<std::string>(p.value));
+        }
+    }
+    w.end_object();
+}
+
+void write_unit_check(JsonWriter& w, const InspectionReportModel& m) {
+    if (!m.unit_check) {
+        w.field_null("unit_check");
+        return;
+    }
+    const UnitCheckReport& u = *m.unit_check;
+    w.begin_object("unit_check");
+    w.field_string("kind", "ONE_SIDED_GEOMETRIC_PLAUSIBILITY");
+    w.field_string("status", u.status);
+    w.field_string("declared_cad_unit", u.declared_cad_unit);
+    w.field_string("declared_scan_unit", u.declared_scan_unit);
+    w.field_optional_double("cad_bbox_diagonal_mm", u.cad_bbox_diagonal_mm);
+    w.field_optional_double("scan_bbox_diagonal_mm", u.scan_bbox_diagonal_mm);
+    w.field_optional_double("extent_ratio", u.extent_ratio);
+    w.field_double("upper_bound", u.upper_bound);
+    w.field_bool("suspected_mismatch", u.suspected_mismatch);
+    w.field_string("action", u.action);
+    w.field_string("note", u.note);
+    w.end_object();
+}
+
+void write_outlier_diagnostics(JsonWriter& w, const InspectionReportModel& m) {
+    w.field_string("outlier_diagnostics_status", outlier_status_name(m.outlier_status));
+    if (!m.outlier) {
+        w.field_null("outlier_diagnostics");
+        return;
+    }
+    const OutlierDiagnostics& o = *m.outlier;
+    w.begin_object("outlier_diagnostics");
+    w.field_bool("authoritative", false);
+    w.field_string("note",
+                   "non-authoritative diagnostic; no point is removed, reclassified or repaired and "
+                   "no ledger count, statistic, tolerance classification, defect, coverage or "
+                   "verdict depends on it. Beyond-radius points are suspected outliers only.");
+    w.field_string("metric", "unsigned point-to-CAD distance");
+    w.field_string("comparison", "distance_mm > radius_mm (strict)");
+    w.field_double("radius_mm", o.radius_mm);
+    w.field_u64("evaluated_points", o.evaluated_points);
+    w.field_u64("evaluated_with_valid_measurement", o.evaluated_valid);
+    w.field_u64("query_failed", o.query_failed);
+    w.field_u64("beyond_radius_count", o.beyond_count);
+    w.field_optional_double("beyond_radius_fraction", o.beyond_fraction);
+    w.begin_object("beyond_radius_distance_mm");
+    w.field_optional_double("min", o.min_mm);
+    w.field_optional_double("median", o.median_mm);
+    w.field_optional_double("p95", o.p95_mm);
+    w.field_optional_double("max", o.max_mm);
+    w.field_string("percentile_convention", "nearest rank, k = ceil(p N)");
+    w.end_object();
+    w.begin_object("beyond_radius_by_tolerance_state");
+    w.field_u64("in_tolerance", o.beyond_in_tolerance);
+    w.field_u64("out_of_tolerance", o.beyond_out_of_tolerance);
+    w.field_u64("indeterminate", o.beyond_indeterminate);
+    w.end_object();
+    w.begin_object("beyond_radius_by_region_membership");
+    w.field_u64("in_accepted_algorithmic_regions", o.beyond_in_accepted_regions);
+    w.field_u64("in_unsupported_exceedances", o.beyond_in_unsupported_exceedances);
+    w.field_u64("in_no_region", o.beyond_in_no_region);
+    w.end_object();
+    w.end_object();
+}
+
+}  // namespace
+
 Status serialize_inspection_json(const InspectionReportModel& m, std::string& out) {
     JsonWriter w;
     const InspectionLedger& L = m.result.population.ledger;
@@ -545,6 +826,29 @@ Status serialize_inspection_json(const InspectionReportModel& m, std::string& ou
         w.field_null("point_source");
     }
     w.end_object();
+
+    if (m.inputs) {
+        w.begin_object("input");
+        write_input_file(w, "cad", m.inputs->cad);
+        write_input_file(w, "scan", m.inputs->scan);
+        write_input_file(w, "config", m.inputs->config);
+        w.field_string("hash_algorithm", "SHA-256");
+        w.end_object();
+    } else {
+        w.field_null("input");
+    }
+    write_cad_validation(w, m);
+    if (m.versions) {
+        w.begin_object("versions");
+        w.field_string("project", m.versions->project);
+        w.field_string("open3d", m.versions->open3d);
+        w.field_string("eigen", m.versions->eigen);
+        w.end_object();
+    } else {
+        w.field_null("versions");
+    }
+    write_parameters(w, m);
+    write_unit_check(w, m);
 
     write_registration(w, m);
 
@@ -800,11 +1104,17 @@ Status serialize_inspection_json(const InspectionReportModel& m, std::string& ou
 
     w.begin_object("artifacts");
     w.field_string("completion_marker", "json");
-    w.field_string_array(
-        "publication_order",
-        !m.has_results ? std::vector<std::string>{"html", "json"}
-        : m.heatmap_available ? std::vector<std::string>{"csv", "ply", "html", "json"}
-                              : std::vector<std::string>{"csv", "html", "json"});
+    {
+        std::vector<std::string> order;
+        if (m.has_results) {
+            order.push_back("csv");
+            if (m.heatmap_available) order.push_back("ply");
+        }
+        order.push_back("html");
+        if (m.manifest_text) order.push_back("manifest");
+        order.push_back("json");
+        w.field_string_array("publication_order", order);
+    }
     if (m.has_results) {
         w.begin_object("csv");
         w.field_string("file", m.artifacts.csv);
@@ -832,16 +1142,31 @@ Status serialize_inspection_json(const InspectionReportModel& m, std::string& ou
     w.begin_object("html");
     w.field_string("file", m.artifacts.html);
     w.end_object();
+    if (m.manifest_text) {
+        w.begin_object("manifest");
+        w.field_string("file", m.artifacts.manifest);
+        w.end_object();
+    } else {
+        w.begin_object("manifest");
+        w.field_null("file");
+        w.field_string("reason", "NOT_PROVIDED: the caller supplied no file-backed inputs");
+        w.end_object();
+    }
     w.begin_object("json");
     w.field_string("file", m.artifacts.json);
     w.end_object();
     w.end_object();
 
-    w.field_null("outlier_diagnostics");
-    w.field_string("outlier_diagnostics_status", "NOT_COMPUTED");
-    w.field_string_array("deferred_fields",
-                         {"outlier_diagnostics", "cad_validation_report", "manifest.json",
-                          "input_hashes", "registration_spec_status", "versions_and_parameters"});
+    write_outlier_diagnostics(w, m);
+    {
+        std::vector<std::string> na;
+        if (!m.inputs) na.push_back("input");
+        if (!m.cad_validation) na.push_back("cad_validation");
+        if (!m.versions) na.push_back("versions");
+        if (!m.parameters) na.push_back("parameters");
+        if (!m.manifest_text) na.push_back("manifest.json");
+        w.field_string_array("sections_not_provided", na);
+    }
     w.field_string_array("limitations", limitations(m));
     w.field_string_array("warnings", m.warnings);
     w.end_object();
@@ -963,12 +1288,33 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
     row(o, "Source", registration_source_name(r.source), "registration-source");
     row(o, "Succeeded", r.succeeded ? "true" : "false", "registration-succeeded");
     row(o, "Component outcome", r.component_outcome, "registration-outcome");
-    row(o, "SPEC 8.5 status", "", "registration-spec-status");
+    row(o, "SPEC 8.5 status", r.spec_status ? *r.spec_status : std::string(),
+        "registration-spec-status");
+    row(o, "Failure category", r.failure_category, "registration-category");
+    row(o, "Deciding stage outcome", r.stage_outcome);
+    row(o, "Status reason", r.status_reason);
     row(o, "Failed component", r.failed_component);
     row(o, "Diagnostic message", r.message);
     row(o, "Final fitness (dimensionless)", num(r.final_fitness));
     row(o, "Final inlier RMSE (mm)", num(r.final_inlier_rmse_mm));
+    if (m.working_cloud) {
+        row(o, "Scan points (original)", std::to_string(m.working_cloud->original_scan_points),
+            "wc-original");
+        row(o, "Finite points used by registration",
+            std::to_string(m.working_cloud->finite_points_used), "wc-used");
+        row(o, "Non-finite points excluded from the registration copy only",
+            std::to_string(m.working_cloud->excluded_non_finite), "wc-excluded");
+    }
+    if (m.support_exclusion) {
+        row(o, "Support exclusion (registration only): excluded / downsampled",
+            std::to_string(m.support_exclusion->excluded_count) + " / " +
+                std::to_string(m.support_exclusion->downsampled_count));
+    }
     o += "</tbody>\n</table>\n";
+    if (m.working_cloud) {
+        o += "<p class=\"note\">Working-cloud exclusions are not point-ledger dispositions; every "
+             "original point keeps its ledger disposition.</p>\n";
+    }
     if (r.T_scan_to_cad_est) {
         const Eigen::Matrix4d T = r.T_scan_to_cad_est->homogeneous();
         o += "<p>T_scan_to_cad (p_cad = T &middot; p_scan; translation in mm):</p>\n"
@@ -1140,6 +1486,94 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
              "unavailable because registration failed.</p>\n</section>\n";
     }
 
+    // Provenance, CAD validation, unit check, outlier diagnostics.
+    o += "<section id=\"provenance\">\n<h2>Inputs, parameters and versions</h2>\n";
+    if (m.inputs) {
+        o += "<table id=\"inputs\">\n<thead><tr><th>Input</th><th>File</th><th>Bytes</th>"
+             "<th>SHA-256</th></tr></thead>\n<tbody>\n";
+        for (const auto& pr : {std::make_pair("CAD", &m.inputs->cad),
+                               std::make_pair("Scan", &m.inputs->scan),
+                               std::make_pair("Configuration", &m.inputs->config)}) {
+            o += std::string("<tr><td>") + pr.first + "</td>";
+            cell(o, html_escape(pr.second->file_name));
+            cell(o, std::to_string(pr.second->size_bytes));
+            cell(o, html_escape(pr.second->sha256));
+            o += "</tr>\n";
+        }
+        o += "</tbody></table>\n";
+    } else {
+        o += "<p class=\"na\">Input file identities are not available for this run.</p>\n";
+    }
+    if (m.versions) {
+        o += "<p>Versions: project " + html_escape(m.versions->project) + "; Open3D " +
+             html_escape(m.versions->open3d) + "; Eigen " + html_escape(m.versions->eigen) +
+             ".</p>\n";
+    }
+    if (m.parameters) {
+        o += "<p>Effective parameters: " + std::to_string(m.parameters->size()) +
+             " entries, listed in result.json.</p>\n";
+    }
+    if (m.cad_validation) {
+        const MeshValidationReport& v = m.cad_validation->validation;
+        o += "<p id=\"cad-validation\">CAD validation: " + std::to_string(v.vertex_count) +
+             " vertices, " + std::to_string(v.triangle_count) + " triangles; watertight " +
+             (v.watertight ? "yes" : "no") + "; orientation consistent " +
+             (v.orientation_consistent ? "yes" : "no") + "; shells " +
+             std::to_string(v.component_count) + "; signed-distance eligible " +
+             (m.cad_validation->decision.mode == DeviationMode::Signed ? "yes" : "no") + ".</p>\n";
+        for (const std::string& f : m.cad_validation->decision.reasons) {
+            o += "<p class=\"note\">Failed check: " + html_escape(f) + "</p>\n";
+        }
+    }
+    if (m.unit_check) {
+        const UnitCheckReport& u = *m.unit_check;
+        o += "<p id=\"unit-check\">Unit plausibility check (one-sided geometric diagnostic): "
+             "declared CAD unit " + html_escape(u.declared_cad_unit) + ", scan unit " +
+             html_escape(u.declared_scan_unit) + "; extent ratio " + html_escape(num(u.extent_ratio)) +
+             "; upper bound " + html_escape(num(u.upper_bound)) + "; suspected mismatch " +
+             (u.suspected_mismatch ? "YES" : "no") + ". " + html_escape(u.note) + "</p>\n";
+    }
+    o += "</section>\n";
+
+    o += "<section id=\"outliers\">\n<h2>Outlier diagnostics (non-authoritative)</h2>\n";
+    switch (m.outlier_status) {
+        case OutlierDiagnosticsStatus::NotConfigured:
+            o += "<p class=\"na\" id=\"outlier-status\">NOT_CONFIGURED: no diagnostic radius was "
+                 "configured.</p>\n";
+            break;
+        case OutlierDiagnosticsStatus::UnavailableRegistrationFailed:
+            o += "<p class=\"na\" id=\"outlier-status\">UNAVAILABLE_REGISTRATION_FAILED: no "
+                 "measurement exists.</p>\n";
+            break;
+        case OutlierDiagnosticsStatus::Computed: {
+            const OutlierDiagnostics& d = *m.outlier;
+            o += "<p id=\"outlier-status\">COMPUTED. Diagnostic only: no point is removed, "
+                 "reclassified or repaired, and the ledger, statistics, tolerance, defects, "
+                 "coverage and verdict do not depend on it. Beyond-radius points are suspected "
+                 "outliers, not confirmed spurious measurements.</p>\n<table>\n<tbody>\n";
+            row(o, "Radius (mm), unsigned distance, strict comparison", num(d.radius_mm));
+            row(o, "Evaluated points with a valid measurement", std::to_string(d.evaluated_valid),
+                "outlier-denominator");
+            row(o, "Query failed (not in the distribution)", std::to_string(d.query_failed));
+            row(o, "Beyond radius", std::to_string(d.beyond_count), "outlier-beyond");
+            row(o, "Beyond fraction", num(d.beyond_fraction));
+            row(o, "Beyond distance min / median / p95 / max (mm)",
+                num(d.min_mm) + " / " + num(d.median_mm) + " / " + num(d.p95_mm) + " / " +
+                    num(d.max_mm));
+            row(o, "Beyond by tolerance state (in / out / indeterminate)",
+                std::to_string(d.beyond_in_tolerance) + " / " +
+                    std::to_string(d.beyond_out_of_tolerance) + " / " +
+                    std::to_string(d.beyond_indeterminate));
+            row(o, "Beyond by membership (accepted algorithmic region / unsupported / none)",
+                std::to_string(d.beyond_in_accepted_regions) + " / " +
+                    std::to_string(d.beyond_in_unsupported_exceedances) + " / " +
+                    std::to_string(d.beyond_in_no_region));
+            o += "</tbody>\n</table>\n";
+            break;
+        }
+    }
+    o += "</section>\n\n";
+
     // Artifacts.
     o += "<section id=\"artifacts\">\n<h2>Artifacts</h2>\n<ul>\n";
     const auto link = [&o](const std::string& name, const char* label, const char* id) {
@@ -1157,6 +1591,7 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
     } else {
         o += "<li>CSV and heatmap: <span class=\"na\">not produced (registration failed)</span></li>\n";
     }
+    if (m.manifest_text) link(m.artifacts.manifest, "Run manifest (JSON)", "link-manifest");
     link(m.artifacts.json, "Structured report (JSON, completion marker)", "link-json");
     o += "</ul>\n</section>\n";
 
@@ -1165,7 +1600,8 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
     for (const std::string& l : limitations(m)) {
         o += "<li>" + html_escape(l) + "</li>\n";
     }
-    o += "<li>Outlier diagnostics are not computed in this version.</li>\n";
+    o += "<li>Outlier diagnostics, when configured, are non-authoritative and cannot confirm a "
+         "measurement as spurious.</li>\n";
     o += "</ul>\n</section>\n</main>\n</body>\n</html>\n";
     out = std::move(o);
     return Status::ok();

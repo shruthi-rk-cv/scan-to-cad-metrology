@@ -70,7 +70,8 @@ set_tests_properties(deviation_tests PROPERTIES
 
 # STL loading (SPEC §6.2).
 add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp src/io/ply_writer.cpp
-    src/io/atomic_file.cpp src/io/scan_reader.cpp src/io/json_reader.cpp)
+    src/io/atomic_file.cpp src/io/scan_reader.cpp src/io/json_reader.cpp
+    src/io/file_hash.cpp)
 target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters scan_to_cad_cad)
 
 # Manufacturing-tolerance band and per-point classification (SPEC §6.7, §9.2,
@@ -81,7 +82,8 @@ add_library(scan_to_cad_inspection STATIC
     src/inspection/inspection_region.cpp
     src/inspection/defect_regions.cpp
     src/inspection/surface_coverage.cpp
-    src/inspection/inspection_verdict.cpp)
+    src/inspection/inspection_verdict.cpp
+    src/inspection/outlier_diagnostics.cpp)
 target_link_libraries(scan_to_cad_inspection
     PUBLIC scan_to_cad_deviation scan_to_cad_cad scan_to_cad_core)
 
@@ -95,7 +97,8 @@ add_library(scan_to_cad_report STATIC
     src/report/deviation_heatmap.cpp
     src/report/json_writer.cpp
     src/report/inspection_report.cpp
-    src/report/inspection_publish.cpp)
+    src/report/inspection_publish.cpp
+    src/report/inspection_manifest.cpp)
 target_link_libraries(scan_to_cad_report
     PUBLIC scan_to_cad_inspection scan_to_cad_deviation scan_to_cad_io scan_to_cad_cad
            scan_to_cad_core)
@@ -120,9 +123,13 @@ target_link_libraries(scan_to_cad_inspection_workflow
 # `inspect` subcommand: configuration loader and command (SPEC §4.3, §6.9).
 add_library(scan_to_cad_inspect_cli STATIC
     src/cli/inspection_config.cpp
+    src/cli/inspection_provenance.cpp
     src/cli/inspect_command.cpp)
 target_link_libraries(scan_to_cad_inspect_cli
     PUBLIC scan_to_cad_inspection_workflow scan_to_cad_io scan_to_cad_report)
+target_compile_definitions(scan_to_cad_inspect_cli PRIVATE
+    SCAN_TO_CAD_OPEN3D_VERSION="${Open3D_VERSION}"
+    SCAN_TO_CAD_BUILD_TYPE="$<CONFIG>")
 target_link_libraries(scan-to-cad-metrology PRIVATE scan_to_cad_inspect_cli)
 
 # Unit tests (SPEC §15.2, §20). core_tests does not link Open3D.
@@ -155,7 +162,8 @@ add_test(NAME cad_tests COMMAND cad_tests)
 set_tests_properties(cad_tests PROPERTIES LABELS unit)
 
 add_executable(io_tests tests/io/test_stl_loader.cpp tests/io/test_ply_writer.cpp
-    tests/io/test_scan_reader.cpp tests/io/test_json_reader.cpp)
+    tests/io/test_scan_reader.cpp tests/io/test_json_reader.cpp
+    tests/io/test_file_hash.cpp)
 target_link_libraries(io_tests PRIVATE scan_to_cad_io GTest::gtest_main)
 target_compile_definitions(io_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
@@ -164,7 +172,8 @@ add_test(NAME io_tests COMMAND io_tests)
 set_tests_properties(io_tests PROPERTIES LABELS unit)
 
 add_executable(cli_tests tests/cli/test_reference_surface.cpp
-    tests/cli/test_inspection_config.cpp tests/cli/test_inspect_command.cpp)
+    tests/cli/test_inspection_config.cpp tests/cli/test_inspect_command.cpp
+    tests/cli/test_inspection_provenance.cpp)
 target_link_libraries(cli_tests PRIVATE scan_to_cad_cli scan_to_cad_inspect_cli GTest::gtest_main)
 target_compile_definitions(cli_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
@@ -227,7 +236,8 @@ add_library(scan_to_cad_registration STATIC
     src/registration/preprocessing.cpp
     src/registration/ransac_global.cpp
     src/registration/icp_open3d.cpp
-    src/registration/auto_registration.cpp)
+    src/registration/auto_registration.cpp
+    src/registration/registration_status.cpp)
 target_link_libraries(scan_to_cad_registration
     PUBLIC scan_to_cad_core scan_to_cad_adapters)
 
@@ -241,7 +251,8 @@ add_executable(registration_tests
     tests/registration/test_ransac_global.cpp
     tests/registration/test_icp_open3d.cpp
     tests/registration/test_cloud_normals.cpp
-    tests/registration/test_auto_registration.cpp)
+    tests/registration/test_auto_registration.cpp
+    tests/registration/test_registration_status.cpp)
 # The preprocessing tests also sample the CAD fixture (cad, io); test code may
 # depend on any module (SPEC §3.2).
 target_link_libraries(registration_tests PRIVATE
@@ -361,7 +372,8 @@ add_executable(report_tests
     tests/report/test_deviation_csv.cpp
     tests/report/test_deviation_heatmap.cpp
     tests/report/test_inspection_report.cpp
-    tests/report/test_inspection_publish.cpp)
+    tests/report/test_inspection_publish.cpp
+    tests/report/test_inspection_manifest.cpp)
 target_link_libraries(report_tests PRIVATE
     scan_to_cad_report report_test_open3d_loader GTest::gtest_main)
 target_compile_definitions(report_tests PRIVATE
@@ -382,7 +394,8 @@ add_executable(inspection_tests
     tests/inspection/test_inspection_region.cpp
     tests/inspection/test_defect_regions.cpp
     tests/inspection/test_surface_coverage.cpp
-    tests/inspection/test_inspection_verdict.cpp)
+    tests/inspection/test_inspection_verdict.cpp
+    tests/inspection/test_outlier_diagnostics.cpp)
 target_link_libraries(inspection_tests PRIVATE scan_to_cad_inspection GTest::gtest_main)
 target_compile_definitions(inspection_tests PRIVATE
     SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

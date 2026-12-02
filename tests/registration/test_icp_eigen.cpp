@@ -111,6 +111,7 @@
 #include "registration/correspondences.hpp"
 #include "registration/icp_eigen.hpp"
 #include "registration/kabsch.hpp"
+#include "registration/registration_status.hpp"
 
 namespace {
 
@@ -597,9 +598,39 @@ IcpRun run_icp(const Scenario& s) {
     return run_icp(s.source, s.target, s.T0, s.params);
 }
 
+// SPEC §8.5 mapping of the failure produced by an existing scenario
+// (registration/registration_status.hpp).
+void expect_failure_classification(IcpOutcome actual) {
+    namespace reg = scan_to_cad::registration;
+    const reg::RegistrationClassification c = reg::classify_icp_outcome(actual);
+    EXPECT_NE(c.category, reg::FailureCategory::Success);
+    EXPECT_FALSE(c.reason.empty());
+    switch (actual) {
+        case IcpOutcome::NonFinite: EXPECT_EQ(c.status, reg::RegistrationStatus::NonFinite); break;
+        case IcpOutcome::EstimatorDegenerate:
+            EXPECT_EQ(c.status, reg::RegistrationStatus::EstimatorDegenerate);
+            break;
+        case IcpOutcome::NotConverged:
+            EXPECT_EQ(c.status, reg::RegistrationStatus::IcpNotConverged);
+            break;
+        case IcpOutcome::QualityFailed:
+            EXPECT_EQ(c.status, reg::RegistrationStatus::IcpQualityFailed);
+            break;
+        case IcpOutcome::Diverged: EXPECT_EQ(c.status, reg::RegistrationStatus::IcpDiverged); break;
+        case IcpOutcome::InsufficientCorrespondences:
+            EXPECT_FALSE(c.status.has_value());
+            EXPECT_EQ(c.category, reg::FailureCategory::UnmappedFailure);
+            break;
+        case IcpOutcome::Success:
+        case IcpOutcome::InvalidInput:
+        case IcpOutcome::InternalFailure: break;
+    }
+}
+
 void expect_failure(const IcpRun& r, IcpOutcome expected) {
     EXPECT_FALSE(r.status.is_ok());
     EXPECT_EQ(r.diag.outcome, expected);
+    expect_failure_classification(r.diag.outcome);
     EXPECT_TRUE(is_sentinel(r.out));
 }
 

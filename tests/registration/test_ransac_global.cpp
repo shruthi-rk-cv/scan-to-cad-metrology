@@ -142,6 +142,7 @@
 #include "registration/kabsch.hpp"
 #include "registration/preprocessing.hpp"
 #include "registration/ransac_global.hpp"
+#include "registration/registration_status.hpp"
 
 #ifndef SCAN_TO_CAD_FIXTURE_DIR
 #error "SCAN_TO_CAD_FIXTURE_DIR must be defined by the build"
@@ -557,6 +558,25 @@ RegRun run_expecting_failure(const RegistrationCloud& scan,
         << label << ": got " << outcome_name(r.diag.outcome) << " ("
         << r.status.message() << ")";
     EXPECT_TRUE(is_sentinel_result(r.out)) << label << ": out changed on failure";
+    {
+        // SPEC §8.5 classification of the actual failure (registration_status.hpp).
+        namespace reg = scan_to_cad::registration;
+        const reg::RegistrationClassification c = reg::classify_global_outcome(r.diag.outcome);
+        EXPECT_NE(c.category, reg::FailureCategory::Success) << label;
+        EXPECT_FALSE(c.reason.empty()) << label;
+        if (r.diag.outcome == Outcome::InsufficientFeatureCorrespondences) {
+            EXPECT_EQ(c.status, reg::RegistrationStatus::NoFeatureCorrespondences) << label;
+        } else if (r.diag.outcome == Outcome::NoConsensus ||
+                   r.diag.outcome == Outcome::FitnessBelowFloor ||
+                   r.diag.outcome == Outcome::RmseAboveBound ||
+                   r.diag.outcome == Outcome::InsufficientGeometricCorrespondences) {
+            EXPECT_EQ(c.status, reg::RegistrationStatus::NoRansacConsensus) << label;
+        } else if (r.diag.outcome == Outcome::DegenerateGeometry) {
+            EXPECT_EQ(c.status, reg::RegistrationStatus::EstimatorDegenerate) << label;
+        } else if (r.diag.outcome == Outcome::NonFinite) {
+            EXPECT_EQ(c.status, reg::RegistrationStatus::NonFinite) << label;
+        }
+    }
     return r;
 }
 

@@ -50,13 +50,16 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
+#include "cad/mesh_validation.hpp"
 #include "core/point_cloud.hpp"
 #include "core/rigid_transform.hpp"
 #include "core/status.hpp"
 #include "deviation/deviation_statistics.hpp"
 #include "inspection/inspection_verdict.hpp"
+#include "inspection/outlier_diagnostics.hpp"
 #include "io/ply_writer.hpp"
 #include "report/deviation_export.hpp"
 #include "report/deviation_heatmap.hpp"
@@ -78,7 +81,85 @@ struct RegistrationReport {
     // Final assessment metrics, only for a successful AUTOMATIC registration.
     std::optional<double> final_fitness;
     std::optional<double> final_inlier_rmse_mm;
+
+    // SPEC §8.5 classification (registration/registration_status.hpp), filled
+    // by the caller as plain text because the report module does not depend on
+    // `registration`. All empty/absent for a supplied alignment and for callers
+    // that do not classify. `spec_status` is null for an unmapped failure.
+    std::string failure_category;               // e.g. "SPEC_STATUS_FAILURE"; empty: not provided
+    std::optional<std::string> spec_status;     // "SUCCESS", "NO_RANSAC_CONSENSUS", ...
+    std::string stage_outcome;                  // exact outcome of the deciding stage
+    std::string status_reason;                  // explicit reason
+    // Registration details (automatic registration only).
+    std::optional<std::size_t> icp_iterations;
+    std::optional<double> coarse_inlier_rmse_mm;
 };
+
+// Registration working cloud (SPEC §8.1, §11.2): registration-only copy of the
+// scan. It is NOT a ledger disposition. original = used + excluded_non_finite.
+struct WorkingCloudAccounting {
+    std::size_t original_scan_points = 0;
+    std::size_t finite_points_used = 0;
+    std::size_t excluded_non_finite = 0;
+};
+
+// Optional registration-only support exclusion (SPEC §8.1), reported only when
+// the configuration enabled it.
+struct SupportExclusionReport {
+    std::size_t downsampled_count = 0;
+    std::size_t excluded_count = 0;
+    std::size_t retained_count = 0;
+    double exclusion_fraction = 0.0;
+    double cap = 0.0;
+    std::size_t passes = 0;
+};
+
+// Identity of one input file (SPEC §18.1 `input`).
+struct InputFileRecord {
+    std::string file_name;
+    std::uint64_t size_bytes = 0;
+    std::string sha256;
+};
+
+struct InputProvenance {
+    InputFileRecord cad;
+    InputFileRecord scan;
+    InputFileRecord config;
+};
+
+struct VersionInfo {
+    std::string project;
+    std::string open3d;
+    std::string eigen;
+};
+
+// Effective parameter (SPEC §18.1 `parameters`): a dotted name and a value.
+struct ParameterEntry {
+    std::string name;
+    std::variant<double, std::uint64_t, bool, std::string> value;
+};
+
+// Result of the one-sided unit plausibility check (SPEC §17).
+struct UnitCheckReport {
+    std::string declared_cad_unit;
+    std::string declared_scan_unit;
+    std::optional<double> cad_bbox_diagonal_mm;
+    std::optional<double> scan_bbox_diagonal_mm;
+    std::optional<double> extent_ratio;
+    double upper_bound = 0.0;  // sqrt(3)
+    bool suspected_mismatch = false;
+    std::string action;  // "WARN" or "ABORT"
+    std::string status;  // "EVALUATED" or "NOT_AVAILABLE" (reason in `note`)
+    std::string note;
+};
+
+// CAD facts (SPEC §7, §18.1 `cad_validation`); independent of registration.
+struct CadValidationInfo {
+    MeshValidationReport validation;
+    DeviationModeDecision decision;
+};
+
+enum class OutlierDiagnosticsStatus { NotConfigured, Computed, UnavailableRegistrationFailed };
 
 struct ReportIdentity {
     std::string component_id;
@@ -91,6 +172,9 @@ struct ArtifactNames {
     std::string ply;
     std::string html;
     std::string json;
+    // Inspection manifest (SPEC §18.5). Published only when the model carries
+    // manifest text.
+    std::string manifest = "manifest.json";
 };
 
 // Safe plain artifact name of the given kind ("csv", "ply", "html", "json").
@@ -112,6 +196,23 @@ struct InspectionReportInput {
     const DeviationExportInput* export_input = nullptr;
     const ToleranceClassificationResult* classification = nullptr;
     const InspectionResult* result = nullptr;
+
+    // Optional provenance and metadata. Absent members are reported as
+    // unavailable (null); nothing is fabricated for callers without
+    // file-backed inputs (controlled validation, demonstrations).
+    std::optional<InputProvenance> inputs;
+    std::optional<CadValidationInfo> cad_validation;
+    std::optional<VersionInfo> versions;
+    std::optional<std::vector<ParameterEntry>> parameters;
+    std::optional<WorkingCloudAccounting> working_cloud;
+    std::optional<SupportExclusionReport> support_exclusion;
+    std::optional<UnitCheckReport> unit_check;
+    // Outlier diagnostics (SPEC §11.5). `outlier_radius_mm` is the configured
+    // radius (absent: NOT_CONFIGURED). Non-authoritative; never read by the
+    // inspection. `outlier_result` must be set iff the radius is set and the
+    // registration succeeded.
+    std::optional<double> outlier_radius_mm;
+    const OutlierDiagnostics* outlier_result = nullptr;
 };
 
 struct InspectionReportModel {
@@ -144,6 +245,22 @@ struct InspectionReportModel {
     // every point excluded): the PLY is then intentionally not produced and
     // every artifact reference says so. The summary keeps the full accounting.
     bool heatmap_available = false;
+
+    std::optional<InputProvenance> inputs;
+    std::optional<CadValidationInfo> cad_validation;
+    std::optional<VersionInfo> versions;
+    std::optional<std::vector<ParameterEntry>> parameters;
+    std::optional<WorkingCloudAccounting> working_cloud;
+    std::optional<SupportExclusionReport> support_exclusion;
+    std::optional<UnitCheckReport> unit_check;
+    OutlierDiagnosticsStatus outlier_status = OutlierDiagnosticsStatus::NotConfigured;
+    std::optional<double> outlier_radius_mm;
+    std::optional<OutlierDiagnostics> outlier;
+
+    // Serialized manifest.json (SPEC §18.5), set by the caller after the model
+    // is built. Present: it is validated by the publisher and published before
+    // result.json. Absent: no manifest is published (no provenance fabricated).
+    std::optional<std::string> manifest_text;
 
     std::vector<std::string> warnings;
 };

@@ -4,10 +4,14 @@
 #include <iostream>
 #include <set>
 #include <system_error>
+#include <utility>
 
 #include "cad/surface_sampling.hpp"
 #include "cli/exit_codes.hpp"
 #include "cli/inspection_config.hpp"
+#include "cli/inspection_provenance.hpp"
+#include "io/file_hash.hpp"
+#include "report/inspection_manifest.hpp"
 #include "io/scan_reader.hpp"
 #include "report/inspection_publish.hpp"
 
@@ -21,7 +25,7 @@ std::string inspect_usage_text() {
         "\n"
         "Registers the scan to the CAD reference, measures the deviation, evaluates the\n"
         "tolerance, defects and coverage and publishes deviations.csv, heatmap.ply,\n"
-        "report.html and result.json in the output directory.\n"
+        "report.html, manifest.json and result.json in the output directory.\n"
         "\n"
         "  --cad       STL reference (binary or ASCII); its unit is declared in the config\n"
         "  --scan      point cloud, PLY or PCD (supported variants: docs/inspection_command.md)\n"
@@ -32,10 +36,7 @@ std::string inspect_usage_text() {
         "\n"
         "exit codes: 0 PASS, 2 input or configuration error, 3 FAIL, 4 INSUFFICIENT\n"
         "COVERAGE, 5 registration failure (no verdict), 6 internal or output error,\n"
-        "7 INCONCLUSIVE\n"
-        "\n"
-        "Not produced yet (pending, SPEC §22): manifest.json and input hashes, outlier\n"
-        "diagnostics, the complete registration-status mapping.\n";
+        "7 INCONCLUSIVE\n";
 }
 
 Status parse_inspect_args(const std::vector<std::string>& args, InspectArgs& out) {
@@ -74,11 +75,16 @@ int inspect_exit_code(const InspectionReportModel& model) {
     return cli_exit::kInternalError;
 }
 
-int registration_outcome_exit_code(registration::AutoRegistrationOutcome outcome) {
-    using O = registration::AutoRegistrationOutcome;
-    if (outcome == O::InvalidParameters) return cli_exit::kInputOrConfigError;
-    if (outcome == O::InternalFailure) return cli_exit::kInternalError;
-    return cli_exit::kRegistrationFailure;
+int registration_classification_exit_code(const registration::RegistrationClassification& c) {
+    using registration::FailureCategory;
+    switch (c.category) {
+        case FailureCategory::Success: return cli_exit::kPass;  // the verdict decides
+        case FailureCategory::SpecStatus:
+        case FailureCategory::UnmappedFailure: return cli_exit::kRegistrationFailure;
+        case FailureCategory::ConfigError: return cli_exit::kInputOrConfigError;
+        case FailureCategory::InternalError: return cli_exit::kInternalError;
+    }
+    return cli_exit::kInternalError;
 }
 
 namespace {
@@ -112,13 +118,14 @@ int run_inspect_command(int argc, char** argv) {
     }
 
     // Output directory and artifact names: checked before any work is done.
-    const ArtifactNames names{"deviations.csv", "heatmap.ply", "report.html", "result.json"};
+    const ArtifactNames names{"deviations.csv", "heatmap.ply", "report.html", "result.json",
+                              "manifest.json"};
     {
         std::error_code ec;
         if (!std::filesystem::is_directory(ia.out_dir, ec)) {
             return input_error("output directory does not exist: " + ia.out_dir);
         }
-        for (const std::string& n : {names.csv, names.ply, names.html, names.json}) {
+        for (const std::string& n : {names.csv, names.ply, names.html, names.json, names.manifest}) {
             const std::filesystem::path p = std::filesystem::path(ia.out_dir) / n;
             const std::filesystem::file_status st = std::filesystem::symlink_status(p, ec);
             if (std::filesystem::status_known(st) && std::filesystem::exists(st)) {
@@ -128,11 +135,23 @@ int run_inspect_command(int argc, char** argv) {
         }
     }
 
+    // Inputs are hashed immediately before they are loaded (SPEC §18.5) and
+    // hashed again before publication to detect a change during the run. This
+    // detects modification; it is not an immutable snapshot.
+    InputProvenance prov;
+    const auto hash_input = [](const std::string& path, InputFileRecord& rec) {
+        return hash_input_file(path, rec);
+    };
+
     InspectionConfig cfg;
+    s = hash_input(ia.config_path, prov.config);
+    if (!s.is_ok()) return input_error(s.message());
     s = load_inspection_config(ia.config_path, cfg);
     if (!s.is_ok()) return input_error(s.message());
 
     CadReference cad;
+    s = hash_input(ia.cad_path, prov.cad);
+    if (!s.is_ok()) return input_error(s.message());
     s = load_cad_reference(ia.cad_path, cfg.cad_unit, cad);
     if (!s.is_ok()) return input_error(s.message());
 
@@ -145,8 +164,31 @@ int run_inspect_command(int argc, char** argv) {
     }
 
     PointCloud scan;
+    s = hash_input(ia.scan_path, prov.scan);
+    if (!s.is_ok()) return input_error(s.message());
     s = load_scan(ia.scan_path, cfg.scan_unit, scan);
     if (!s.is_ok()) return input_error(s.message());
+
+    // Unit plausibility check (SPEC §17): a warning by default, an input error
+    // only when the configuration says ABORT.
+    const UnitCheckReport unit_check = evaluate_unit_check(
+        cad.validation.bounds, scan, cfg.cad_unit, cfg.scan_unit, cfg.unit_mismatch_action);
+    std::vector<std::string> early_warnings;
+    if (unit_check.suspected_mismatch) {
+        const std::string msg =
+            "Suspected unit mismatch: declared CAD unit " + unit_check.declared_cad_unit +
+            ", declared scan unit " + unit_check.declared_scan_unit + "; the scan to CAD "
+            "bounding-box diagonal ratio " + std::to_string(*unit_check.extent_ratio) +
+            " exceeds the geometric upper bound sqrt(3) (scan diagonal " +
+            std::to_string(*unit_check.scan_bbox_diagonal_mm) + " mm, CAD diagonal " +
+            std::to_string(*unit_check.cad_bbox_diagonal_mm) + " mm). This is a suspicion, not a "
+            "confirmed input error; nothing was rescaled.";
+        if (cfg.unit_mismatch_action == UnitMismatchAction::Abort) {
+            return input_error(msg + " Aborted as configured (units.on_suspected_mismatch).");
+        }
+        std::cerr << "warning: " << msg << "\n";
+        early_warnings.push_back(msg);
+    }
 
     SurfaceSamples samples;
     s = sample_surface(cad.mesh, cfg.cad_sample_count, cfg.cad_sample_seed, samples);
@@ -161,16 +203,55 @@ int run_inspect_command(int argc, char** argv) {
     settings.coverage = cfg.coverage;
     settings.heatmap = HeatmapConfig{cfg.heatmap_range_mm, /*allow_empty=*/true};  // SPEC §18.3
     settings.artifacts = names;
+    settings.inputs = prov;
+    settings.versions = current_versions();
+    settings.parameters = effective_parameters(cfg);
+    settings.unit_check = unit_check;
+    settings.outlier_radius_mm = cfg.outlier_radius_mm;
+    settings.warnings = early_warnings;
 
     WorkflowOutcome w;
     s = run_inspection_workflow(view_of(cad), scan, samples.points, cfg.registration, settings, w);
     if (!s.is_ok()) {
-        if (w.outcome == registration::AutoRegistrationOutcome::InvalidParameters) {
+        // A configuration error (exit 2) and an internal error (exit 6) are not
+        // registration failures: no failure report is published for either.
+        if (w.classification.category == registration::FailureCategory::ConfigError) {
             return input_error("configuration error: " + s.message());
         }
         std::cerr << "error: " << s.message() << "\n";
         return cli_exit::kInternalError;
     }
+    if (w.model.parameters) {
+        w.model.parameters->push_back({"derived.coordinate_scale_mm", w.coordinate_scale_mm});
+    }
+
+    // Re-hash the inputs: a change during the run is an input error and nothing
+    // is published (detects modification; not an immutable snapshot).
+    for (const auto& item : {std::make_pair(&ia.cad_path, &prov.cad),
+                             std::make_pair(&ia.scan_path, &prov.scan),
+                             std::make_pair(&ia.config_path, &prov.config)}) {
+        s = verify_input_unchanged(*item.first, *item.second);
+        if (!s.is_ok()) return input_error(s.message() + "; nothing was published");
+    }
+
+    InspectionManifestInput mi;
+    mi.inputs = prov;
+    mi.command_line = normalize_command_line(args);
+    mi.scan_source_declared = cfg.scan_source == PointSource::Real ? "REAL" : "SYNTHETIC";
+    mi.seeds = {{"registration.ransac_seed", cfg.registration.global.seed},
+                {"cad_sampling.seed", cfg.cad_sample_seed},
+                {"coverage.sampling_seed", cfg.coverage.sampling_seed}};
+    mi.deviation_mode = cad.decision;
+    mi.software = current_software();
+    mi.omp_num_threads_env = omp_num_threads_environment();
+    mi.inputs_rechecked_before_publication = true;
+    std::string manifest;
+    s = serialize_inspection_manifest(mi, manifest);
+    if (!s.is_ok()) {
+        std::cerr << "error: " << s.message() << "\n";
+        return cli_exit::kInternalError;
+    }
+    w.model.manifest_text = std::move(manifest);
 
     PublicationResult pub;
     s = publish_inspection_artifacts(ia.out_dir, w.model, pub);
@@ -187,6 +268,12 @@ int run_inspect_command(int argc, char** argv) {
     std::cout << "deviation_mode: " << deviation_mode_name(cad.decision.mode) << "\n"
               << "registration: " << (w.registration_accepted ? "SUCCESS" : "FAILED") << " ("
               << registration::auto_registration_outcome_name(w.outcome) << ")\n"
+              << "registration_category: "
+              << registration::failure_category_name(w.classification.category) << "\n"
+              << "registration_spec_status: "
+              << (w.classification.status ? registration::registration_status_name(*w.classification.status)
+                                          : "null")
+              << "\n"
               << "scan_points: " << w.scan_point_count << "\n"
               << "registration_points: " << w.registration_point_count << "\n"
               << "registration_excluded_non_finite: " << w.registration_excluded_non_finite << "\n";
@@ -202,8 +289,6 @@ int run_inspect_command(int argc, char** argv) {
     for (const ArtifactOutcome& a : pub.artifacts) {
         std::cout << "artifact: " << a.path << "\n";
     }
-    std::cout << "not produced (pending, SPEC §22): manifest.json, input hashes, outlier "
-                 "diagnostics\n";
     return inspect_exit_code(w.model);
 }
 

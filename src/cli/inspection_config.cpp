@@ -348,6 +348,17 @@ Status from_document(const JsonValue& doc, InspectionConfig& out) {
         if (r.ok() && !parse_unit(t, c.scan_unit)) {
             r.fail("units.scan", nullptr, "unsupported unit '" + t + "' (mm, cm, m, um, in)");
         }
+        // SPEC §17: the action of the unit plausibility check is optional;
+        // absent means WARN.
+        c.unit_mismatch_action = UnitMismatchAction::Warn;
+        if (u.has("on_suspected_mismatch")) {
+            const std::string a = u.str("on_suspected_mismatch");
+            if (r.ok()) {
+                if (a == "WARN") c.unit_mismatch_action = UnitMismatchAction::Warn;
+                else if (a == "ABORT") c.unit_mismatch_action = UnitMismatchAction::Abort;
+                else r.fail("units.on_suspected_mismatch", nullptr, "must be \"WARN\" or \"ABORT\"");
+            }
+        }
         u.finish();
     }
     {
@@ -411,6 +422,12 @@ Status from_document(const JsonValue& doc, InspectionConfig& out) {
         Obj op = root.sub("output");
         c.heatmap_range_mm = op.num("heatmap_range_mm", Num::Positive);
         op.finish();
+    }
+    if (root.has("outlier_diagnostics")) {
+        // SPEC §11.5: optional; presence enables the non-authoritative diagnostics.
+        Obj od = root.sub("outlier_diagnostics");
+        c.outlier_radius_mm = od.num("radius_mm", Num::Positive);
+        od.finish();
     }
     read_registration(r, root.sub("registration"), c.registration);
     root.finish();

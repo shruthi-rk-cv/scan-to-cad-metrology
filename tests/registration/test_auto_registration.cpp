@@ -51,6 +51,7 @@
 #include "io/stl_loader.hpp"
 #include "registration/auto_registration.hpp"
 #include "registration/correspondences.hpp"
+#include "registration/registration_status.hpp"
 
 namespace {
 
@@ -464,6 +465,14 @@ TEST(AutoRegistrationFailure, PreprocessingFailuresNameTheFailingCloud) {
         EXPECT_EQ(r.diag.outcome, AutoRegistrationOutcome::ScanPreprocessingFailed);
         EXPECT_EQ(r.diag.failed_component, FailedComponent::ScanPreprocessing);
         EXPECT_EQ(r.diag.scan_preprocessing.outcome, PreprocessingOutcome::InsufficientGeometry);
+        {
+            // SPEC §8.5 note: a preprocessing failure has no status; it is a failure.
+            const auto c = scan_to_cad::registration::classify_registration(r.diag);
+            EXPECT_EQ(c.category, scan_to_cad::registration::FailureCategory::UnmappedFailure);
+            EXPECT_FALSE(c.status.has_value());
+            EXPECT_EQ(c.stage, "ScanPreprocessing");
+            EXPECT_EQ(c.component_outcome, "InsufficientGeometry");
+        }
         EXPECT_FALSE(r.diag.cad_preprocessing_ran);
         EXPECT_FALSE(r.diag.global_ran);
         expect_unchanged(r.out);
@@ -599,6 +608,17 @@ TEST(AutoRegistrationFailure, GlobalRejectionStopsThePipeline) {
         EXPECT_EQ(r.diag.outcome, AutoRegistrationOutcome::GlobalRegistrationFailed);
         EXPECT_EQ(r.diag.failed_component, FailedComponent::GlobalRegistration);
         EXPECT_EQ(r.diag.global.outcome, GlobalRegistrationOutcome::RmseAboveBound);
+        {
+            // Mapped to NO_RANSAC_CONSENSUS; the explicit RMSE rejection is kept.
+            const auto c = scan_to_cad::registration::classify_registration(r.diag);
+            EXPECT_EQ(c.category, scan_to_cad::registration::FailureCategory::SpecStatus);
+            EXPECT_EQ(c.status, scan_to_cad::registration::RegistrationStatus::NoRansacConsensus);
+            EXPECT_EQ(c.stage, "GlobalRegistration");
+            EXPECT_EQ(c.component_outcome, "RmseAboveBound");
+            EXPECT_NE(c.reason.find("coarse inlier RMSE exceeds the configured bound"),
+                      std::string::npos);
+            EXPECT_NE(c.reason.find("did find a candidate"), std::string::npos);
+        }
         EXPECT_FALSE(r.diag.coarse_transform_valid);
         EXPECT_FALSE(r.diag.target_normals_ran);
         EXPECT_FALSE(r.diag.local_ran);
@@ -621,6 +641,13 @@ TEST(AutoRegistrationFailure, LocalFailureIsNeverReportedAsRegistration) {
         EXPECT_EQ(r.diag.outcome, AutoRegistrationOutcome::LocalRefinementFailed);
         EXPECT_EQ(r.diag.failed_component, FailedComponent::LocalRefinement);
         EXPECT_EQ(r.diag.icp().outcome, IcpOutcome::NotConverged);
+        {
+            const auto c = scan_to_cad::registration::classify_registration(r.diag);
+            EXPECT_EQ(c.category, scan_to_cad::registration::FailureCategory::SpecStatus);
+            EXPECT_EQ(c.status, scan_to_cad::registration::RegistrationStatus::IcpNotConverged);
+            EXPECT_EQ(c.stage, "LocalRefinement");
+            EXPECT_EQ(c.component_outcome, "NotConverged");
+        }
         EXPECT_TRUE(r.diag.coarse_transform_valid);  // coarse was accepted ...
         EXPECT_TRUE(r.diag.local_ran);
         EXPECT_FALSE(r.diag.refined_transform_valid);  // ... refinement was not
@@ -638,6 +665,12 @@ TEST(AutoRegistrationFailure, TargetNormalFailureStopsPointToPlane) {
     EXPECT_EQ(r.diag.outcome, AutoRegistrationOutcome::TargetNormalsFailed);
     EXPECT_EQ(r.diag.failed_component, FailedComponent::TargetNormals);
     EXPECT_EQ(r.diag.target_normals.outcome, PreprocessingOutcome::InsufficientGeometry);
+    {
+        const auto c = scan_to_cad::registration::classify_registration(r.diag);
+        EXPECT_EQ(c.category, scan_to_cad::registration::FailureCategory::UnmappedFailure);
+        EXPECT_FALSE(c.status.has_value());
+        EXPECT_EQ(c.stage, "TargetNormals");
+    }
     EXPECT_TRUE(r.diag.coarse_transform_valid);
     EXPECT_FALSE(r.diag.local_ran);
     expect_unchanged(r.out);

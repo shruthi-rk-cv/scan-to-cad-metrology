@@ -189,14 +189,28 @@ TEST(InspectCommand, ExitCodesFollowTheVerdictAndNeverMapAFailureToPassOrFail) {
         m.result.decision.verdict = c.v;
         EXPECT_EQ(inspect_exit_code(m), c.code);
     }
-    using O = registration::AutoRegistrationOutcome;
-    EXPECT_EQ(registration_outcome_exit_code(O::InvalidParameters), cli_exit::kInputOrConfigError);
-    EXPECT_EQ(registration_outcome_exit_code(O::InternalFailure), cli_exit::kInternalError);
-    for (const O o : {O::InvalidInput, O::NonFiniteInput, O::ScanPreprocessingFailed,
-                      O::CadPreprocessingFailed, O::GlobalRegistrationFailed, O::TargetNormalsFailed,
-                      O::LocalRefinementFailed, O::FinalAssessmentFailed}) {
-        EXPECT_EQ(registration_outcome_exit_code(o), cli_exit::kRegistrationFailure);
-    }
+    // Exit class of every registration classification category (SPEC §6.9, §17).
+    using registration::FailureCategory;
+    using registration::RegistrationClassification;
+    const auto code = [](FailureCategory c) {
+        RegistrationClassification k;
+        k.category = c;
+        return registration_classification_exit_code(k);
+    };
+    EXPECT_EQ(code(FailureCategory::ConfigError), cli_exit::kInputOrConfigError);
+    EXPECT_EQ(code(FailureCategory::InternalError), cli_exit::kInternalError);
+    EXPECT_EQ(code(FailureCategory::SpecStatus), cli_exit::kRegistrationFailure);
+    EXPECT_EQ(code(FailureCategory::UnmappedFailure), cli_exit::kRegistrationFailure);
+    EXPECT_EQ(code(FailureCategory::Success), cli_exit::kPass);  // the verdict decides
+    // Real classifications: the unmapped preprocessing failure and an internal failure.
+    registration::AutoRegistrationDiagnostics d;
+    d.outcome = registration::AutoRegistrationOutcome::ScanPreprocessingFailed;
+    d.scan_preprocessing.outcome = registration::PreprocessingOutcome::InsufficientGeometry;
+    EXPECT_EQ(registration_classification_exit_code(registration::classify_registration(d)),
+              cli_exit::kRegistrationFailure);
+    d.outcome = registration::AutoRegistrationOutcome::InternalFailure;
+    EXPECT_EQ(registration_classification_exit_code(registration::classify_registration(d)),
+              cli_exit::kInternalError);
     static_assert(cli_exit::kFail != cli_exit::kRegistrationFailure);
 }
 

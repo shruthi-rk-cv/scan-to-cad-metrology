@@ -12,8 +12,10 @@
 //     must not exist: a pre-existing file is refused before anything is
 //     written, so that artifacts of different runs are never mixed, and it is
 //     never deleted or overwritten.
-//   * Order: CSV, PLY, HTML, then result.json. After a registration failure
-//     only HTML and result.json are published (no CSV and no heatmap exist).
+//   * Order: CSV, PLY, HTML, manifest.json (when the model carries manifest
+//     text; it is validated with the other content before the first write),
+//     then result.json. After a registration failure only HTML, the manifest
+//     and result.json are published (no CSV and no heatmap exist).
 //   * Each file is written with write_file_atomic (io/atomic_file.hpp): a
 //     temporary file is renamed onto the destination, so a single file is
 //     either absent or complete. This is individual-file atomicity only. The
@@ -40,7 +42,7 @@ namespace scan_to_cad {
 enum class ArtifactState { NotAttempted, Written, Failed, Removed, Orphaned };
 
 struct ArtifactOutcome {
-    std::string kind;  // "csv", "ply", "html" or "json"
+    std::string kind;  // "csv", "ply", "html", "manifest" or "json"
     std::string path;
     ArtifactState state = ArtifactState::NotAttempted;
     std::string message;  // failure or cleanup detail

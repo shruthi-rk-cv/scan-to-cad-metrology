@@ -6,6 +6,7 @@
 
 #include "io/atomic_file.hpp"
 #include "io/ply_writer.hpp"
+#include "report/inspection_manifest.hpp"
 
 namespace scan_to_cad {
 
@@ -61,6 +62,12 @@ Status publish_inspection_artifacts(const std::string& directory,
     s = serialize_inspection_json(model, json);
     if (!s.is_ok()) return s;
 
+    // The manifest is validated with the other content, before any write.
+    if (model.manifest_text) {
+        s = validate_manifest_text(*model.manifest_text);
+        if (!s.is_ok()) return s;
+    }
+
     std::vector<Pending> plan;
     if (model.has_results) {
         plan.push_back({"csv", model.artifacts.csv, "CSV", ".csv", &model.csv_text, false});
@@ -69,6 +76,10 @@ Status publish_inspection_artifacts(const std::string& directory,
         }
     }
     plan.push_back({"html", model.artifacts.html, "HTML", ".html", &html, false});
+    if (model.manifest_text) {
+        plan.push_back({"manifest", model.artifacts.manifest, "JSON", ".json",
+                        &*model.manifest_text, false});
+    }
     plan.push_back({"json", model.artifacts.json, "JSON", ".json", &json, false});
 
     // 2. Directory and targets.

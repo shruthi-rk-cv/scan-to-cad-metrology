@@ -85,7 +85,7 @@ TEST(InspectionReportTest, JsonContentLedgerPopulationsAndNullSemantics) {
     EXPECT_TRUE(contains(j, "\"spec_status\": null"));
     EXPECT_TRUE(contains(j, "\"source\": \"SUPPLIED_ALIGNMENT\""));
     EXPECT_TRUE(contains(j, "\"outlier_diagnostics\": null"));
-    EXPECT_TRUE(contains(j, "\"outlier_diagnostics_status\": \"NOT_COMPUTED\""));
+    EXPECT_TRUE(contains(j, "\"outlier_diagnostics_status\": \"NOT_CONFIGURED\""));
     EXPECT_TRUE(contains(j, "\"isolated_count\": 1"));
     EXPECT_TRUE(contains(j, "\"isolated_point_indices\": [81]"));
     EXPECT_TRUE(contains(j, "\"undersupported_count\": 0"));
@@ -294,7 +294,7 @@ TEST(InspectionReportTest, HtmlContentCoversRequiredSectionsAndLabelsLimitations
     EXPECT_TRUE(contains(h, "not the manufacturing tolerance"));
     EXPECT_TRUE(contains(h, "no physical defect area"));
     EXPECT_TRUE(contains(h, "supplied, not estimated"));
-    EXPECT_TRUE(contains(h, "Outlier diagnostics are not computed"));
+    EXPECT_TRUE(contains(h, "NOT_CONFIGURED: no diagnostic radius was configured"));
     EXPECT_TRUE(contains(h, "Peak |deviation| (mm)"));
     EXPECT_FALSE(contains(h, "physically verified"));
 }

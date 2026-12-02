@@ -6,6 +6,7 @@
 
 #include "deviation/point_to_mesh_deviation.hpp"
 #include "inspection/inspection_verdict.hpp"
+#include "inspection/outlier_diagnostics.hpp"
 #include "inspection/tolerance_classification.hpp"
 #include "io/stl_loader.hpp"
 
@@ -61,9 +62,25 @@ Status build_inspection_model(const CadReferenceView& cad, const PointCloud& sca
     in.coverage = cfg.coverage;
     in.heatmap = cfg.heatmap;
     in.artifacts = cfg.artifacts;
+    in.inputs = cfg.inputs;
+    in.versions = cfg.versions;
+    in.parameters = cfg.parameters;
+    in.unit_check = cfg.unit_check;
+    in.working_cloud = cfg.working_cloud;
+    in.support_exclusion = cfg.support_exclusion;
+    in.outlier_radius_mm = cfg.outlier_radius_mm;
+    if (cad.validation != nullptr) in.cad_validation = CadValidationInfo{*cad.validation, cad.decision};
+
+    const auto finish = [&](InspectionReportInput& input) -> Status {
+        const Status st = build_inspection_report_model(input, model);
+        if (st.is_ok()) {
+            model.warnings.insert(model.warnings.end(), cfg.warnings.begin(), cfg.warnings.end());
+        }
+        return st;
+    };
 
     if (T == nullptr) {
-        return build_inspection_report_model(in, model);
+        return finish(in);
     }
 
     UnsignedDeviationResult u;
@@ -88,7 +105,16 @@ Status build_inspection_model(const CadReferenceView& cad, const PointCloud& sca
     in.export_input = &export_in;
     in.classification = &cls;
     in.result = &result;
-    return build_inspection_report_model(in, model);
+    // Non-authoritative diagnostics: computed from the verified results and
+    // never fed back into them (SPEC §11.5).
+    OutlierDiagnostics outlier;
+    if (cfg.outlier_radius_mm) {
+        s = compute_outlier_diagnostics(u, cls, result.population, result.defects,
+                                        *cfg.outlier_radius_mm, outlier);
+        if (!s.is_ok()) return s;
+        in.outlier_result = &outlier;
+    }
+    return finish(in);
 }
 
 Status run_inspection_workflow(const CadReferenceView& cad, const PointCloud& scan,
@@ -123,17 +149,50 @@ Status run_inspection_workflow(const CadReferenceView& cad, const PointCloud& sc
     if (o.diagnostics.global.evaluation) {
         o.coarse_rmse_mm = o.diagnostics.global.evaluation->inlier_rmse_mm;
     }
-    if (o.outcome == registration::AutoRegistrationOutcome::InvalidParameters) {
+    o.classification = registration::classify_registration(o.diagnostics);
+    if (o.classification.category == registration::FailureCategory::ConfigError ||
+        o.classification.category == registration::FailureCategory::InternalError) {
+        // Neither is a registration failure: no failure report is built.
         out.outcome = o.outcome;
         out.diagnostics = o.diagnostics;
-        return Status::error("invalid registration parameters: " + o.diagnostics.message);
+        out.classification = o.classification;
+        const bool config = o.classification.category == registration::FailureCategory::ConfigError;
+        return Status::error(std::string(config ? "invalid registration parameters: "
+                                               : "internal registration error: ") +
+                             o.diagnostics.message);
     }
     o.registration_accepted =
         rs.is_ok() && o.outcome == registration::AutoRegistrationOutcome::Success;
 
+    InspectionSettings cfg = settings;
+    WorkingCloudAccounting wc;
+    wc.original_scan_points = o.scan_point_count;
+    wc.finite_points_used = o.registration_point_count;
+    wc.excluded_non_finite = o.registration_excluded_non_finite;
+    cfg.working_cloud = wc;
+    if (params.preprocessing.max_unsupported_exclusion_fraction && o.diagnostics.scan_preprocessing_ran) {
+        const registration::PreprocessingDiagnostics& pd = o.diagnostics.scan_preprocessing;
+        SupportExclusionReport se;
+        se.downsampled_count = pd.downsampled_point_count;
+        se.excluded_count = pd.excluded_unsupported_count;
+        se.retained_count = pd.retained_point_count;
+        se.exclusion_fraction = pd.unsupported_exclusion_fraction;
+        se.cap = *params.preprocessing.max_unsupported_exclusion_fraction;
+        se.passes = pd.exclusion_passes;
+        cfg.support_exclusion = se;
+    }
+
     RegistrationReport rr;
     rr.source = RegistrationSource::Automatic;
     rr.component_outcome = registration::auto_registration_outcome_name(o.outcome);
+    rr.failure_category = registration::failure_category_name(o.classification.category);
+    if (o.classification.status) {
+        rr.spec_status = registration::registration_status_name(*o.classification.status);
+    }
+    rr.stage_outcome = o.classification.component_outcome;
+    rr.status_reason = o.classification.reason;
+    rr.coarse_inlier_rmse_mm = o.coarse_rmse_mm;
+    if (o.diagnostics.local_ran) rr.icp_iterations = o.diagnostics.icp().iterations.size();
     Status s;
     if (o.registration_accepted) {
         o.result = reg;
@@ -141,12 +200,12 @@ Status run_inspection_workflow(const CadReferenceView& cad, const PointCloud& sc
         rr.T_scan_to_cad_est = reg.T_scan_to_cad_est;
         rr.final_fitness = reg.final_evaluation.fitness;
         rr.final_inlier_rmse_mm = reg.final_evaluation.inlier_rmse_mm;
-        s = build_inspection_model(cad, scan, &reg.T_scan_to_cad_est, rr, settings, o.model);
+        s = build_inspection_model(cad, scan, &reg.T_scan_to_cad_est, rr, cfg, o.model);
     } else {
         rr.succeeded = false;
         rr.failed_component = registration::failed_component_name(o.diagnostics.failed_component);
         rr.message = o.diagnostics.message.empty() ? rs.message() : o.diagnostics.message;
-        s = build_inspection_model(cad, scan, nullptr, rr, settings, o.model);
+        s = build_inspection_model(cad, scan, nullptr, rr, cfg, o.model);
     }
     if (!s.is_ok()) return s;
 

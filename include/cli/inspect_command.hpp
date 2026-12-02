@@ -31,11 +31,13 @@ struct InspectArgs {
 // or kRegistrationFailure when no verdict exists (SPEC §8.5, §9.5).
 [[nodiscard]] int inspect_exit_code(const InspectionReportModel& model);
 
-// Provisional exit-code class of a registration outcome (the SPEC §8.5 status
-// mapping is pending): InvalidParameters is a configuration error, an internal
-// failure is an internal error and every other non-success outcome is a
-// registration failure.
-[[nodiscard]] int registration_outcome_exit_code(registration::AutoRegistrationOutcome outcome);
+// Exit class of a registration classification (SPEC §6.9, §8.5, §17): a §8.5
+// status or an unmapped registration failure is a registration failure (5),
+// rejected parameters are an input/configuration error (2), an internal
+// inconsistency is an internal error (6). Success returns 0 and the verdict
+// decides the actual exit code (inspect_exit_code).
+[[nodiscard]] int registration_classification_exit_code(
+    const registration::RegistrationClassification& c);
 
 // Entry point for argv[1] == "inspect". Help goes to stdout (exit 0); errors go
 // to stderr; the summary goes to stdout.

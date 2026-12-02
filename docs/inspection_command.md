@@ -14,7 +14,7 @@ scan-to-cad-metrology inspect --help
 
 All four flags are required, none has a default, none may be repeated. The
 output directory must exist, and none of `deviations.csv`, `heatmap.ply`,
-`report.html` and `result.json` may exist in it (checked before any work; an
+`report.html`, `manifest.json` and `result.json` may exist in it (checked before any work; an
 existing file is never overwritten).
 
 ## Exit codes
@@ -29,9 +29,32 @@ existing file is never overwritten).
 | 6 | internal error, including failure to publish the artifacts (never an inspection verdict) |
 | 7 | INCONCLUSIVE |
 
-Any non-`SUCCESS` registration outcome other than rejected parameters and an
-internal failure exits with 5. The mapping of component outcomes to the SPEC
-§8.5 statuses is pending; `spec_status` stays `null` in `result.json`.
+The SPEC §8.5 classification decides the class. Exit 5: a mapped status or an
+unmapped registration failure (`spec_status` null, category
+`UNMAPPED_REGISTRATION_FAILURE`); the component outcome, stage and reason are
+always reported. Exit 2: rejected parameters or a configuration error, and an
+input file modified between hashing and publication (nothing is published, a
+detection and not an immutable snapshot). Exit 6: internal failures. Configuration
+and internal errors never publish a registration-failure report.
+
+## Manifest, provenance and unit check
+
+`manifest.json` is published before `result.json` (the completion marker). It
+holds input file names, sizes and SHA-256, the command line with path arguments
+normalized to base names (`BASENAME_ONLY`, not the verbatim arguments), the seeds,
+software versions, the `OMP_NUM_THREADS` setting (not proof of single-threaded
+execution) and no timestamps, absolute paths or ground truth. The scan generation
+seed is `null` / `NOT_DECLARED`. `result.json` repeats the input identities and
+adds `cad_validation`, `versions`, effective `parameters`, the registration
+working-cloud accounting and the SPEC §8.5 classification.
+
+Optional configuration: `units.on_suspected_mismatch` (`WARN` default, `ABORT`)
+and `outlier_diagnostics.radius_mm`. The unit check compares scan and CAD
+bounding-box diagonals against the bound sqrt(3) for a noise-free scan that is a
+subset of the CAD geometry; it is one-sided and can be triggered by noise,
+clutter, outliers or real changes, while a small ratio proves nothing. Nothing is
+rescaled. Outlier diagnostics (`d > radius`, unsigned distance, evaluated valid
+points) are non-authoritative and change no other result.
 
 ## Configuration (`schema_version` 1)
 
@@ -101,10 +124,12 @@ tolerance, defect, coverage, verdict and report stages
 number excluded from the registration copy is printed, stored in the workflow
 outcome and reported as a warning. `deviations.csv` has one row per input point.
 
-## Pending (SPEC §22)
+## Reproducibility
 
-Not produced and not claimed: `manifest.json` and input hashes, the
-`cad_validation`, parameters and versions blocks of `result.json`, outlier
-diagnostics, the complete registration-status mapping and its failure fixtures,
-the unit-mismatch warning, and the byte-identical single-thread comparison of
-complete runs.
+`scripts/run_inspect_reproducibility.sh` runs cases A, C and E twice each with
+`OMP_NUM_THREADS=1` and compares every artifact byte for byte. Byte identity is
+verified under those conditions, not guaranteed unconditionally: with the default
+thread count, 2 of 14 repeated runs of one input gave a different registration
+(SPEC §22).
+
+Verified through the command: unit-mismatch `WARN` (report published with the suspicion recorded) and `ABORT` (exit 2, nothing published); enabling `outlier_diagnostics` changes no measurement, ledger, defect, coverage or verdict output (verified on a fixed registration, at the model level); scenario F is rejected by registration (exit 5, diagnostics `UNAVAILABLE_REGISTRATION_FAILED`).
