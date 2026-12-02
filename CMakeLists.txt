@@ -25,6 +25,7 @@ target_link_libraries(scan_to_cad_core INTERFACE Open3D::3rdparty_eigen3)
 # (SPEC §3.2, §6.10). Open3D include paths are not propagated to consumers.
 add_library(scan_to_cad_adapters STATIC
     adapters/mesh_reader.cpp
+    adapters/point_cloud_reader.cpp
     adapters/mesh_topology.cpp
     adapters/mesh_distance_query.cpp
     adapters/nearest_neighbor_index.cpp
@@ -69,7 +70,7 @@ set_tests_properties(deviation_tests PROPERTIES
 
 # STL loading (SPEC §6.2).
 add_library(scan_to_cad_io STATIC src/io/stl_loader.cpp src/io/ply_writer.cpp
-    src/io/atomic_file.cpp)
+    src/io/atomic_file.cpp src/io/scan_reader.cpp src/io/json_reader.cpp)
 target_link_libraries(scan_to_cad_io PUBLIC scan_to_cad_core scan_to_cad_adapters scan_to_cad_cad)
 
 # Manufacturing-tolerance band and per-point classification (SPEC §6.7, §9.2,
@@ -107,6 +108,23 @@ target_link_libraries(scan_to_cad_cli PUBLIC scan_to_cad_io scan_to_cad_cad scan
 add_executable(scan-to-cad-metrology src/main.cpp)
 target_link_libraries(scan-to-cad-metrology PRIVATE scan_to_cad_cli)
 
+# Inspection workflow (SPEC §3.1, §6.9): CAD reference loading and the reusable
+# registration, deviation, inspection and report chain. It is independent of
+# argument parsing; it depends on no `sim` and no validation code and receives
+# no ground truth (SPEC §3.2, §10.4). The semiconductor demonstration links it.
+add_library(scan_to_cad_inspection_workflow STATIC src/cli/inspection_workflow.cpp)
+target_link_libraries(scan_to_cad_inspection_workflow
+    PUBLIC scan_to_cad_registration scan_to_cad_report scan_to_cad_inspection
+           scan_to_cad_deviation scan_to_cad_io scan_to_cad_cad scan_to_cad_core)
+
+# `inspect` subcommand: configuration loader and command (SPEC §4.3, §6.9).
+add_library(scan_to_cad_inspect_cli STATIC
+    src/cli/inspection_config.cpp
+    src/cli/inspect_command.cpp)
+target_link_libraries(scan_to_cad_inspect_cli
+    PUBLIC scan_to_cad_inspection_workflow scan_to_cad_io scan_to_cad_report)
+target_link_libraries(scan-to-cad-metrology PRIVATE scan_to_cad_inspect_cli)
+
 # Unit tests (SPEC §15.2, §20). core_tests does not link Open3D.
 enable_testing()
 # Use the system GoogleTest (SPEC §20). CMAKE_PREFIX_PATH is skipped so the
@@ -136,7 +154,8 @@ target_link_libraries(cad_tests PRIVATE scan_to_cad_cad GTest::gtest_main)
 add_test(NAME cad_tests COMMAND cad_tests)
 set_tests_properties(cad_tests PROPERTIES LABELS unit)
 
-add_executable(io_tests tests/io/test_stl_loader.cpp tests/io/test_ply_writer.cpp)
+add_executable(io_tests tests/io/test_stl_loader.cpp tests/io/test_ply_writer.cpp
+    tests/io/test_scan_reader.cpp tests/io/test_json_reader.cpp)
 target_link_libraries(io_tests PRIVATE scan_to_cad_io GTest::gtest_main)
 target_compile_definitions(io_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
@@ -144,10 +163,12 @@ target_compile_definitions(io_tests PRIVATE
 add_test(NAME io_tests COMMAND io_tests)
 set_tests_properties(io_tests PROPERTIES LABELS unit)
 
-add_executable(cli_tests tests/cli/test_reference_surface.cpp)
-target_link_libraries(cli_tests PRIVATE scan_to_cad_cli GTest::gtest_main)
+add_executable(cli_tests tests/cli/test_reference_surface.cpp
+    tests/cli/test_inspection_config.cpp tests/cli/test_inspect_command.cpp)
+target_link_libraries(cli_tests PRIVATE scan_to_cad_cli scan_to_cad_inspect_cli GTest::gtest_main)
 target_compile_definitions(cli_tests PRIVATE
-    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures")
+    SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_test(NAME cli_tests COMMAND cli_tests)
 set_tests_properties(cli_tests PROPERTIES LABELS unit)
@@ -428,7 +449,8 @@ target_compile_definitions(registration_metrology_experiments PRIVATE
 add_library(scan_to_cad_package_demo STATIC
     src/validation/package_demo_inspection.cpp
     src/validation/package_demo_scenarios.cpp)
-target_link_libraries(scan_to_cad_package_demo PUBLIC scan_to_cad_deviation_validation)
+target_link_libraries(scan_to_cad_package_demo PUBLIC scan_to_cad_deviation_validation
+    scan_to_cad_inspection_workflow)
 
 add_executable(package_demo apps/package_demo.cpp)
 target_link_libraries(package_demo PRIVATE scan_to_cad_package_demo)
@@ -445,9 +467,11 @@ add_executable(deviation_validation_tests
     tests/validation/test_inspection_validation.cpp
     tests/validation/test_scan_quality_experiments.cpp
     tests/validation/test_registration_metrology_experiments.cpp
-    tests/validation/test_package_demo.cpp)
+    tests/validation/test_package_demo.cpp
+    tests/validation/test_inspection_workflow.cpp)
 target_link_libraries(deviation_validation_tests PRIVATE
-    scan_to_cad_package_demo scan_to_cad_deviation_validation GTest::gtest_main)
+    scan_to_cad_package_demo scan_to_cad_deviation_validation scan_to_cad_inspect_cli
+    GTest::gtest_main)
 target_compile_definitions(deviation_validation_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
     SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

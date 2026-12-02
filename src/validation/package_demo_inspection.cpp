@@ -1,7 +1,9 @@
 // Operational inspection of the package demonstration. This translation unit
 // includes no simulator header and receives no ground truth (SPEC §10.4): it
 // composes the existing production registration, deviation, inspection and
-// report APIs. See include/validation/package_demo.hpp.
+// report APIs through the shared production workflow (cli/inspection_workflow.hpp);
+// this file keeps only the demonstration policies and their parameters. See
+// include/validation/package_demo.hpp.
 
 #include "validation/package_demo.hpp"
 
@@ -9,64 +11,33 @@
 #include <cmath>
 
 #include "cad/surface_sampling.hpp"
-#include "deviation/point_to_mesh_deviation.hpp"
-#include "deviation/signed_deviation.hpp"
-#include "inspection/inspection_verdict.hpp"
+#include "cli/inspection_workflow.hpp"
 #include "inspection/tolerance_band.hpp"
-#include "inspection/tolerance_classification.hpp"
 #include "validation/validation_helpers.hpp"
 
 namespace scan_to_cad::validation::package_demo {
 
 namespace {
 
-// The measurement and inspection chain for one alignment, or the failure
-// model when `T` is null. `registration` is the already decided descriptor.
-Status build_model(const ExperimentContext& cad, const PointCloud& scan, const RigidTransform* T,
-                   const RegistrationReport& registration, const OperationalConfig& cfg,
-                   InspectionReportModel& model) {
-    ToleranceBand band;
-    Status s = ToleranceBand::create_symmetric(cfg.tolerance_mm, band);
+// Everything of the operational configuration except the registration policy.
+// The demonstration scans are synthetic and are declared as such.
+Status make_settings(const OperationalConfig& cfg, InspectionSettings& out) {
+    InspectionSettings st;
+    Status s = ToleranceBand::create_symmetric(cfg.tolerance_mm, st.band);
     if (!s.is_ok()) return s;
+    st.id = cfg.id;
+    st.point_source = PointSource::Synthetic;
+    st.region = cfg.roi;
+    st.grouping = cfg.grouping;
+    st.coverage = cfg.coverage;
+    st.heatmap = HeatmapConfig{cfg.heatmap_range_mm};
+    st.artifacts = cfg.artifacts;
+    out = std::move(st);
+    return Status::ok();
+}
 
-    InspectionReportInput in;
-    in.id = cfg.id;
-    in.registration = registration;
-    in.band = band;
-    in.region = cfg.roi;
-    in.grouping = cfg.grouping;
-    in.coverage = cfg.coverage;
-    in.heatmap = HeatmapConfig{cfg.heatmap_range_mm};
-    in.artifacts = cfg.artifacts;
-
-    if (T == nullptr) {
-        return build_inspection_report_model(in, model);
-    }
-
-    UnsignedDeviationResult u;
-    DeviationOutcome uo = DeviationOutcome::InvalidInput;
-    s = compute_unsigned_deviation(scan, *T, cad.mesh, cad.index, u, uo);
-    if (!s.is_ok()) return s;
-    SignedDeviationResult g;
-    SignedOutcome so = SignedOutcome::InvalidInput;
-    s = compute_signed_deviation(u, cad.mesh, cad.pseudonormals, cad.decision, g, so);
-    if (!s.is_ok()) return s;
-    ToleranceClassificationResult cls;
-    s = classify_tolerance(u, g, cad.mesh, cad.decision, band, cls);
-    if (!s.is_ok()) return s;
-
-    const InspectionInputs inputs{cad.mesh, u, g, cad.decision, band, cls,
-                                  cfg.roi,  cfg.grouping, cfg.coverage};
-    InspectionResult result;
-    s = run_inspection(RegistrationGate::Succeeded, &inputs, result);
-    if (!s.is_ok()) return s;
-
-    const DeviationExportInput export_in{scan, *T, cad.mesh, u, g, cad.decision,
-                                         PointSource::Synthetic};
-    in.export_input = &export_in;
-    in.classification = &cls;
-    in.result = &result;
-    return build_inspection_report_model(in, model);
+CadReferenceView view_of_context(const ExperimentContext& cad) {
+    return CadReferenceView{cad.mesh, cad.index, cad.pseudonormals, cad.decision};
 }
 
 }  // namespace
@@ -159,37 +130,25 @@ Status run_operational_inspection(const ExperimentContext& cad, const PointCloud
         params = make_package_registration_parameters(config.ransac_seed, o.coordinate_scale_mm);
     }
 
-    registration::AutoRegistrationResult reg;
-    const Status rs = registration::run_auto_registration(scan, cad_cloud, params, reg,
-                                                          o.diagnostics);
-    o.outcome = o.diagnostics.outcome;
-    if (o.diagnostics.global.evaluation) {
-        o.coarse_rmse_mm = o.diagnostics.global.evaluation->inlier_rmse_mm;
-    }
-    if (o.outcome == registration::AutoRegistrationOutcome::InvalidParameters) {
-        return Status::error("package demo: invalid registration parameters: " +
-                             o.diagnostics.message);
-    }
-    o.registration_accepted =
-        rs.is_ok() && o.outcome == registration::AutoRegistrationOutcome::Success;
-
-    RegistrationReport rr;
-    rr.source = RegistrationSource::Automatic;
-    rr.component_outcome = registration::auto_registration_outcome_name(o.outcome);
-    if (o.registration_accepted) {
-        o.result = reg;
-        rr.succeeded = true;
-        rr.T_scan_to_cad_est = reg.T_scan_to_cad_est;
-        rr.final_fitness = reg.final_evaluation.fitness;
-        rr.final_inlier_rmse_mm = reg.final_evaluation.inlier_rmse_mm;
-        s = build_model(cad, scan, &reg.T_scan_to_cad_est, rr, config, o.model);
-    } else {
-        rr.succeeded = false;
-        rr.failed_component = registration::failed_component_name(o.diagnostics.failed_component);
-        rr.message = o.diagnostics.message.empty() ? rs.message() : o.diagnostics.message;
-        s = build_model(cad, scan, nullptr, rr, config, o.model);
-    }
+    InspectionSettings settings;
+    s = make_settings(config, settings);
     if (!s.is_ok()) return s;
+    WorkflowOutcome w;
+    s = run_inspection_workflow(view_of_context(cad), scan, cad_cloud, params, settings, w);
+    if (!s.is_ok()) {
+        if (w.outcome == registration::AutoRegistrationOutcome::InvalidParameters &&
+            !w.diagnostics.message.empty()) {
+            return Status::error("package demo: invalid registration parameters: " +
+                                 w.diagnostics.message);
+        }
+        return s;
+    }
+    o.outcome = w.outcome;
+    o.diagnostics = std::move(w.diagnostics);
+    o.coarse_rmse_mm = w.coarse_rmse_mm;
+    o.registration_accepted = w.registration_accepted;
+    o.result = std::move(w.result);
+    o.model = std::move(w.model);
     out = std::move(o);
     return Status::ok();
 }
@@ -203,8 +162,11 @@ Status run_supplied_alignment_reference(const ExperimentContext& cad, const Poin
     rr.source = RegistrationSource::SuppliedAlignment;
     rr.component_outcome = "SUPPLIED_VALIDATION_GROUND_TRUTH_ALIGNMENT";
     rr.T_scan_to_cad_est = T_supplied;
+    InspectionSettings settings;
+    Status s = make_settings(config, settings);
+    if (!s.is_ok()) return s;
     InspectionReportModel model;
-    const Status s = build_model(cad, scan, &T_supplied, rr, config, model);
+    s = build_inspection_model(view_of_context(cad), scan, &T_supplied, rr, settings, model);
     if (!s.is_ok()) return s;
     out = std::move(model);
     return Status::ok();

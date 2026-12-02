@@ -114,6 +114,42 @@ TEST(ModuleSeparation, EstimatorSourcesIncludeNoCliOrOpen3dHeader) {
                 8});
 }
 
+TEST(ModuleSeparation, ProductionInspectionSourcesIncludeNoSimulatorValidationOpen3dOrGroundTruth) {
+    // The inspect workflow, configuration loader, command, scan reader, JSON
+    // reader and the reader adapter header (SPEC §3.2, §6.10, §10.4). Open3D is
+    // included only by adapters/point_cloud_reader.cpp.
+    check_rule({{"include/cli/inspection_workflow.hpp", "src/cli/inspection_workflow.cpp",
+                 "include/cli/inspection_config.hpp", "src/cli/inspection_config.cpp",
+                 "include/cli/inspect_command.hpp", "src/cli/inspect_command.cpp",
+                 "include/io/scan_reader.hpp", "src/io/scan_reader.cpp",
+                 "include/io/json_reader.hpp", "src/io/json_reader.cpp",
+                 "include/adapters/point_cloud_reader.hpp"},
+                {"sim/", "validation/", "open3d", "ground_truth"},
+                kTruthTokens,
+                11});
+}
+
+TEST(ModuleSeparation, ProductionInspectionLibrariesLinkNoSimulatorOrValidationTarget) {
+    // The link sets recorded in CMakeLists.txt (SPEC §10.4, §22 item 9): the
+    // workflow and the command libraries depend on no sim and no validation target.
+    const fs::path cmake = fs::path(SCAN_TO_CAD_SOURCE_DIR) / "CMakeLists.txt";
+    const std::string text = read_text(cmake);
+    ASSERT_FALSE(text.empty());
+    for (const char* lib : {"scan_to_cad_inspection_workflow", "scan_to_cad_inspect_cli"}) {
+        SCOPED_TRACE(lib);
+        const std::string head = std::string("target_link_libraries(") + lib;
+        const std::size_t p = text.find(head);
+        ASSERT_NE(p, std::string::npos);
+        const std::size_t end = text.find(')', p);
+        ASSERT_NE(end, std::string::npos);
+        const std::string block = text.substr(p, end - p);
+        for (const char* banned : {"_sim", "validation", "benchmark", "demo", "simulate"}) {
+            EXPECT_EQ(block.find(banned), std::string::npos) << block;
+        }
+        EXPECT_NE(block.find("scan_to_cad_"), std::string::npos);
+    }
+}
+
 TEST(ModuleSeparation, IcpExportNamesNoSimulatorOrGroundTruthRecord) {
     check_rule({{"include/validation/icp_export.hpp", "src/validation/icp_export.cpp"},
                 {"sim/"},

@@ -3,7 +3,9 @@
 
 // Process exit codes (SPEC §6.9). Code 1 is reserved for the legacy
 // reference-surface workflow failure, which is defined in main.cpp. Codes 3 to
-// 5 are defined for later commands and are not used by `simulate`.
+// 7 are the verdict, registration-failure and internal-error codes of
+// `inspect`; `simulate` uses 0, 2 and 6. Output publication failure of
+// `inspect` is an internal error (6), never a verdict.
 
 namespace scan_to_cad::cli_exit {
 

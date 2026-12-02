@@ -1,11 +1,17 @@
-// Command-line entry point: CAD reference-surface export (SPEC §6.9).
+// Command-line entry point (SPEC §6.9).
 //
+//   scan-to-cad-metrology inspect  --cad <file.stl> --scan <file.ply|file.pcd>
+//                                  --config <file.json> --out-dir <directory>
+//   scan-to-cad-metrology simulate [options]            (simulate --help)
 //   scan-to-cad-metrology --cad <file.stl> --unit <mm|cm|m|um|in>
 //                         --samples <n> --seed <n> --out <file.ply>
+//   scan-to-cad-metrology --help | -h
 //
-// All five arguments are required; no value has a default.
-// Exit codes: 0 success, 1 workflow failure (load, validation, sampling or
-// write), 2 usage error. The full exit-code set of SPEC §6.9 is not defined here.
+// The last form without a subcommand is the legacy CAD reference-surface
+// export; all five of its arguments are required and no value has a default.
+// Exit codes of the legacy export: 0 success, 1 workflow failure (load,
+// validation, sampling or write), 2 usage error. The exit codes of `inspect`
+// and `simulate` are those of cli/exit_codes.hpp.
 
 #include <charconv>
 #include <cstddef>
@@ -15,6 +21,7 @@
 #include <string>
 #include <system_error>
 
+#include "cli/inspect_command.hpp"
 #include "cli/reference_surface.hpp"
 #include "cli/simulate_command.hpp"
 
@@ -66,11 +73,21 @@ const char* name(CheckResult r) {
 
 const char* yes_no(bool b) { return b ? "true" : "false"; }
 
+const char* overview_text() {
+    return "usage: scan-to-cad-metrology inspect  --cad <file.stl> --scan <file.ply|file.pcd> "
+           "--config <file.json> --out-dir <directory>\n"
+           "       scan-to-cad-metrology simulate [options]\n"
+           "       scan-to-cad-metrology --cad <file.stl> --unit <mm|cm|m|um|in> "
+           "--samples <n> --seed <n> --out <file.ply>\n"
+           "       scan-to-cad-metrology --help\n"
+           "\n"
+           "  inspect    inspect a scan against a CAD reference ('inspect --help')\n"
+           "  simulate   generate a synthetic scan and its simulator records ('simulate --help')\n"
+           "  (none)     legacy CAD reference-surface export (the --cad form above)\n";
+}
+
 int usage_error(const std::string& message) {
-    std::cerr << "error: " << message << "\n"
-              << "usage: scan-to-cad-metrology --cad <file.stl> "
-                 "--unit <mm|cm|m|um|in> --samples <n> --seed <n> "
-                 "--out <file.ply>\n";
+    std::cerr << "error: " << message << "\n" << overview_text();
     return kExitUsage;
 }
 
@@ -79,6 +96,13 @@ int usage_error(const std::string& message) {
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "simulate") {
         return scan_to_cad::run_simulate_command(argc, argv);
+    }
+    if (argc >= 2 && std::string(argv[1]) == "inspect") {
+        return scan_to_cad::run_inspect_command(argc, argv);
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
+        std::cout << overview_text();
+        return 0;
     }
 
     scan_to_cad::ReferenceSurfaceConfig cfg;
