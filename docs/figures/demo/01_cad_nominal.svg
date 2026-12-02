@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="580" viewBox="0 0 1000 580" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="20" y="28" font-size="17" fill="#111" text-anchor="start" font-weight="bold">1. Nominal package CAD geometry</text>
+<text x="20" y="47" font-size="11.5" fill="#444" text-anchor="start">package_plcc_like_20x14x4.stl - illustrative PLCC/QFP-like moulded body, CAD frame, mm</text>
+<polygon points="768,14 980,14 980,38 768,38" fill="#fff3df" stroke="#a05a00" stroke-width="1.2"/>
+<text x="874" y="31" font-size="10.5" fill="#6b3d00" text-anchor="middle" font-weight="bold">SYNTHETIC DATA - NOT A REAL SCAN</text>
+<polygon points="20,60 660,60 660,530 20,530" fill="#fcfcfc" stroke="#d0d0d0" stroke-width="1"/>
+<polygon points="411,173.2 132.5,276.5 230,350.3 324.7,359.2 547.5,276.5" fill="#e5e5e9" stroke="#3a3a3a" stroke-width="1.3"/>
+<polygon points="411,230.8 132.5,334.2 230,408 324.7,416.8 547.5,334.2" fill="none" stroke="#b5b5b5" stroke-width="0.8" stroke-dasharray="3 3"/>
+<polygon points="132.5,334.2 411,230.8 411,173.2 132.5,276.5" fill="none" stroke="#b5b5b5" stroke-width="0.8" stroke-dasharray="3 3"/>
+<polygon points="230,408 132.5,334.2 132.5,276.5 230,350.3" fill="#cfcfd3" stroke="#3a3a3a" stroke-width="1.3"/>
+<polygon points="324.7,416.8 230,408 230,350.3 324.7,359.2" fill="#bebec2" stroke="#3a3a3a" stroke-width="1.3"/>
+<polygon points="547.5,334.2 324.7,416.8 324.7,359.2 547.5,276.5" fill="#bebec2" stroke="#3a3a3a" stroke-width="1.3"/>
+<polygon points="411,230.8 547.5,334.2 547.5,276.5 411,173.2" fill="none" stroke="#b5b5b5" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="411" y1="173.2" x2="132.5" y2="276.5" stroke="#0b3d91" stroke-width="2.2"/>
+<line x1="411" y1="173.2" x2="547.5" y2="276.5" stroke="#0b3d91" stroke-width="2.2"/>
+<line x1="132.5" y1="334.2" x2="132.5" y2="276.5" stroke="#0b3d91" stroke-width="2.2"/>
+<line x1="324.7" y1="359.2" x2="230" y2="350.3" stroke="#0b3d91" stroke-width="2.2"/>
+<text x="253.7" y="210.8" font-size="12" fill="#0b3d91" text-anchor="middle" font-weight="bold">20.0 mm</text>
+<text x="439.3" y="214.8" font-size="12" fill="#0b3d91" text-anchor="middle" font-weight="bold">14.0 mm</text>
+<text x="158.5" y="311.3" font-size="12" fill="#0b3d91" text-anchor="start" font-weight="bold">4.0 mm</text>
+<text x="319.3" y="338.7" font-size="12" fill="#0b3d91" text-anchor="start" font-weight="bold">bevel 4.0 x 4.0 mm</text>
+<line x1="281.3" y1="351.7" x2="317.3" y2="332.7" stroke="#0b3d91" stroke-width="1"/>
+<line x1="70" y1="500" x2="48.7" y2="507.9" stroke="#444" stroke-width="1.4"/>
+<text x="46.4" y="513.9" font-size="11" fill="#222" text-anchor="middle">x</text>
+<line x1="70" y1="500" x2="84.9" y2="511.3" stroke="#444" stroke-width="1.4"/>
+<text x="91.6" y="518.1" font-size="11" fill="#222" text-anchor="middle">y</text>
+<line x1="70" y1="500" x2="70" y2="478" stroke="#444" stroke-width="1.4"/>
+<text x="73" y="476.4" font-size="11" fill="#222" text-anchor="middle">z</text>
+<text x="62" y="524" font-size="10.5" fill="#444" text-anchor="start">CAD frame</text>
+<text x="40" y="82" font-size="10.5" fill="#555" text-anchor="start">orthographic view, 55 deg azimuth / 32 deg elevation (common to figures 1, 3, 4, 5, 6)</text>
+<text x="690" y="82" font-size="13" fill="#111" text-anchor="start" font-weight="bold">Geometry (mm, CAD frame)</text>
+<text x="690" y="106" font-size="11.5" fill="#222" text-anchor="start">Body 20.0 x 14.0 x 4.0 mm</text>
+<text x="690" y="125" font-size="11.5" fill="#222" text-anchor="start">x in [0, 20], y in [0, 14], z in [0, 4]</text>
+<text x="690" y="144" font-size="11.5" fill="#222" text-anchor="start">One bevelled corner (pin-1 style):</text>
+<text x="690" y="163" font-size="11.5" fill="#222" text-anchor="start">  vertical edge at (20, 14) cut from</text>
+<text x="690" y="182" font-size="11.5" fill="#222" text-anchor="start">  (16, 14) to (20, 10), 4.0 mm legs</text>
+<text x="690" y="201" font-size="11.5" fill="#222" text-anchor="start">10 vertices, 16 triangles, closed shell</text>
+<text x="690" y="220" font-size="11.5" fill="#222" text-anchor="start">Volume 1088 mm^3 (analytic)</text>
+<text x="690" y="239" font-size="11.5" fill="#222" text-anchor="start">Area 806.627 mm^2 (analytic)</text>
+<text x="690" y="258" font-size="11.5" fill="#222" text-anchor="start">No leads, marking or internal structure</text>
+<text x="690" y="300" font-size="11" fill="#444" text-anchor="start">Shaded planes: faces turned to the viewer.</text>
+<text x="690" y="318" font-size="11" fill="#444" text-anchor="start">Dashed grey: faces hidden from this view.</text>
+<text x="690" y="336" font-size="11" fill="#444" text-anchor="start">The bevel breaks the two-fold symmetry of</text>
+<text x="690" y="352" font-size="11" fill="#444" text-anchor="start">the rectangle; it does not by itself</text>
+<text x="690" y="368" font-size="11" fill="#444" text-anchor="start">guarantee correct registration.</text>
+<text x="690" y="398" font-size="11" fill="#444" text-anchor="start">Synthetic, simplified geometry; not a</text>
+<text x="690" y="414" font-size="11" fill="#444" text-anchor="start">manufacturer's specification.</text>
+<text x="20" y="568" font-size="9.5" fill="#555" text-anchor="start">Synthetic engineering demonstration (docs/package_inspection_demo.md). Illustrative tolerance +-0.10 mm. Not a physical scanner, manufacturing or qualification statement.</text>
+</svg>
