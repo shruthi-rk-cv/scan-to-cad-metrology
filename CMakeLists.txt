@@ -353,8 +353,9 @@ set_tests_properties(report_tests PROPERTIES
     LABELS unit
     ENVIRONMENT "OMP_NUM_THREADS=1")
 
-# Tolerance tests (SPEC §9.2, §12, §15.2). The fixtures are the header-only
-# report fixtures; no report library or Open3D test helper is linked.
+# Inspection tests (SPEC §9.2, §9.4, §9.5, §12, §15.2): tolerance, region,
+# defect, coverage and verdict. The fixtures are the header-only report
+# fixtures; no report library or Open3D test helper is linked.
 add_executable(inspection_tests
     tests/inspection/test_tolerance.cpp
     tests/inspection/test_inspection_region.cpp
@@ -371,6 +372,17 @@ add_test(NAME inspection_tests COMMAND inspection_tests)
 set_tests_properties(inspection_tests PROPERTIES
     LABELS unit
     ENVIRONMENT "OMP_NUM_THREADS=1")
+
+# Module-boundary and ground-truth separation checks over the production
+# sources (SPEC §3.2, §10.4, §12). Reads source text only; links no project
+# library.
+add_executable(structure_tests tests/structure/test_module_separation.cpp)
+target_link_libraries(structure_tests PRIVATE GTest::gtest_main)
+target_compile_definitions(structure_tests PRIVATE
+    SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_test(NAME structure_tests COMMAND structure_tests)
+set_tests_properties(structure_tests PROPERTIES LABELS unit)
 
 # Deviation measurement validation (SPEC §10.4, §16.1). Validation code: it
 # may depend on sim and ground truth; the deviation and report code it calls

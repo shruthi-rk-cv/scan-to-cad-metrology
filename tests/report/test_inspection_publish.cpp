@@ -63,7 +63,8 @@ TEST(InspectionPublishTest, PublishesTheCompleteSetInOrderWithTheJsonLast) {
     }
     EXPECT_EQ(listing(dir.path()),
               (std::vector<std::string>{"deviations.csv", "heatmap.ply", "report.html", "result.json"}));
-    if (have_python()) {
+    const bool python = have_python();
+    if (python) {
         EXPECT_EQ(run_artifact_checker(dir.path()), 0);
     }
     // Content equals the serializations of the model.
@@ -74,6 +75,8 @@ TEST(InspectionPublishTest, PublishesTheCompleteSetInOrderWithTheJsonLast) {
     EXPECT_EQ(read_file(dir.path() / "result.json"), json);
     EXPECT_EQ(read_file(dir.path() / "report.html"), html);
     EXPECT_EQ(read_file(dir.path() / "deviations.csv"), m.csv_text);
+    // Reported as skipped (visible in the CTest log) only after every other check ran.
+    if (!python) GTEST_SKIP() << "cross-artifact checker NOT RUN: python3 is not available";
 }
 
 TEST(InspectionPublishTest, RegistrationFailurePublishesOnlyHtmlAndJson) {

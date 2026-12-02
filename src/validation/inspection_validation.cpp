@@ -1,7 +1,6 @@
 #include "validation/inspection_validation.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <limits>
 #include <sstream>
@@ -14,6 +13,8 @@
 #include "inspection/inspection_verdict.hpp"
 #include "io/stl_loader.hpp"
 #include "sim/scan_simulator.hpp"
+#include "validation/scan_quality_metrics.hpp"
+#include "validation/validation_helpers.hpp"
 
 namespace scan_to_cad::validation {
 
@@ -24,18 +25,6 @@ constexpr double kEps = std::numeric_limits<double>::epsilon();
 const Eigen::Vector3d kBoxCentre(20.0, 12.5, 5.0);
 const Eigen::Vector3d kBoxHalf(20.0, 12.5, 5.0);
 
-// Independent analytic signed distance to the box (positive outside).
-double box_signed_distance(const Eigen::Vector3d& p) {
-    const Eigen::Vector3d q = (p - kBoxCentre).cwiseAbs() - kBoxHalf;
-    return q.cwiseMax(0.0).norm() + std::min(q.maxCoeff(), 0.0);
-}
-
-std::string num(double v) {
-    char buf[64];
-    const auto r = std::to_chars(buf, buf + sizeof buf, v);
-    return std::string(buf, r.ptr);
-}
-std::string num(const std::optional<double>& v) { return v ? num(*v) : "NA"; }
 
 std::vector<std::string> split(const std::string& line) {
     std::vector<std::string> f;
@@ -303,7 +292,7 @@ Status run_inspection_case(const InspectionCaseSpec& spec, const std::string& ca
         };
         std::size_t misclassified = 0;
         for (std::size_t k = 0; k < scan.size(); ++k) {
-            const double a = std::fabs(box_signed_distance(true_cad[k]));
+            const double a = std::fabs(analytic_box_signed_distance(true_cad[k]));
             if (a > t + r.guard_mm) {
                 ++r.analytic_exceeding;
                 if (csv_tol[k] != "false") ++misclassified;
@@ -356,7 +345,7 @@ Status run_inspection_case(const InspectionCaseSpec& spec, const std::string& ca
                 }
                 for (const std::size_t k : reg.point_indices) {
                     analytic_peak = std::max(analytic_peak,
-                                             std::fabs(box_signed_distance(true_cad[k])));
+                                             std::fabs(analytic_box_signed_distance(true_cad[k])));
                 }
                 if (spec.expected_direction == RegionDirection::Positive && reg.n_negative != 0) {
                     fail(r, "outward region has a negative member");
@@ -502,12 +491,12 @@ std::string serialize_inspection_cases_csv(const std::vector<InspectionCaseResul
           << ',' << r.deviation_mode << ',' << r.expected_verdict << ',' << r.observed_verdict
           << ',' << r.scan_points << ',' << r.in_tolerance << ',' << r.out_of_tolerance << ','
           << r.indeterminate << ',' << r.query_failed << ',' << r.regions << ',' << r.isolated
-          << ',' << r.undersupported << ',' << pts << ',' << num(r.peak_abs_deviation_mm) << ','
-          << r.direction << ',' << num(r.coverage_fraction) << ',' << r.coverage_status << ','
+          << ',' << r.undersupported << ',' << pts << ',' << format_shortest(r.peak_abs_deviation_mm) << ','
+          << r.direction << ',' << format_shortest(r.coverage_fraction) << ',' << r.coverage_status << ','
           << r.unobserved << ',' << r.analytic_exceeding << ',' << r.analytic_boundary << ','
-          << num(r.analytic_peak_mm) << ',' << r.csv_rows << ',' << r.csv_true << ','
+          << format_shortest(r.analytic_peak_mm) << ',' << r.csv_rows << ',' << r.csv_true << ','
           << r.csv_false << ',' << r.csv_empty << ',' << r.heatmap_vertices << ','
-          << num(r.bound_mm) << ',' << reasons << '\n';
+          << format_shortest(r.bound_mm) << ',' << reasons << '\n';
     }
     return o.str();
 }
@@ -518,11 +507,11 @@ std::string serialize_inspection_validation_summary(
     o << "Controlled inspection validation (supplied identity alignment; not registration "
          "validation)\n";
     o << "Open3D " << open3d_version << "\n";
-    o << "tolerance " << num(kToleranceMm) << " mm symmetric; cluster radius "
-      << num(kClusterRadiusMm) << " mm; min region points " << kMinRegionPoints
+    o << "tolerance " << format_shortest(kToleranceMm) << " mm symmetric; cluster radius "
+      << format_shortest(kClusterRadiusMm) << " mm; min region points " << kMinRegionPoints
       << "; coverage samples " << kCoverageSamples << " seed " << kCoverageSeed << " radius "
-      << num(kCoverageRadiusMm) << " mm min support " << kCoverageMinSupport
-      << " min fraction " << num(kCoverageMinFraction) << "\n\n";
+      << format_shortest(kCoverageRadiusMm) << " mm min support " << kCoverageMinSupport
+      << " min fraction " << format_shortest(kCoverageMinFraction) << "\n\n";
     bool all = true;
     for (const InspectionCaseResult& r : results) {
         all = all && r.passed();

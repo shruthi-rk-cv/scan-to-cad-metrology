@@ -17,11 +17,13 @@
 //  * auto_component_outcome_name: outcome name of the failing component.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <Eigen/Core>
 
+#include "core/point_cloud.hpp"
 #include "core/rigid_transform.hpp"
 #include "registration/auto_registration.hpp"
 
@@ -64,6 +66,26 @@ struct Displacement {
 [[nodiscard]] Displacement displacement(const RigidTransform& est,
                                         const RigidTransform& ref,
                                         const std::vector<Eigen::Vector3d>& pts);
+
+// Largest absolute coordinate component over both clouds (0 for two empty
+// clouds). Used as the coordinate scale of the registration and of the
+// SPEC §15.1 numerical bounds.
+[[nodiscard]] double max_abs_coordinate_mm(const PointCloud& a, const PointCloud& b);
+
+// Shortest round-trip decimal representation of a finite double
+// (std::to_chars); "NA" for an absent optional.
+[[nodiscard]] std::string format_shortest(double v);
+[[nodiscard]] std::string format_shortest(const std::optional<double>& v);
+
+// T_scan_to_cad of scripts/run_simulate_demo.sh (30 deg about z composed with
+// 10 deg about x, translation (12.5, -7.25, 30) mm), row-major, and the
+// orthonormality tolerance used when it is built.
+inline constexpr double kDemoTransform[16] = {
+    0.8660254037844387, -0.49240387650610395, 0.08682408883346515, 12.5,
+    0.49999999999999994, 0.8528685319524433, -0.1503837331804353, -7.25,
+    0.0, 0.17364817766693033, 0.984807753012208, 30.0,
+    0.0, 0.0, 0.0, 1.0};
+inline constexpr double kRotationTolerance = 2.2e-14;
 
 }  // namespace scan_to_cad::validation
 

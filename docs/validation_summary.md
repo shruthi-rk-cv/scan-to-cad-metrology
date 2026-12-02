@@ -16,8 +16,12 @@ operating envelope has been qualified** (`docs/registration_evaluation.md`, SPEC
 | `docs/inspection_validation.md` | six controlled verdict fixtures (PASS, FAIL outward and inward, INSUFFICIENT COVERAGE, INCONCLUSIVE, registration failure) |
 | `docs/scan_quality_validation.md` | 330 runs in 66 cells: noise, outliers, sampling density, defect size, coverage (true alignment supplied) |
 | `docs/registration_metrology_validation.md` | alignment sensitivity, ICP defect absorption, automatic registration into inspection, component runtime |
+| `docs/package_inspection_demo.md` | synthetic semiconductor-package inspection demonstration: seven cases, operational and ground-truth-aligned reports, candidate registration acceptance policy (section 9) |
+| `docs/package_policy_evaluation.md` | validation-only evaluation of the candidate acceptance policy: coarse diagnostic, wrong-initialization stress tests, 24 independent package runs, fixture regression, production-path verification; raw outputs under `docs/package_policy_evaluation/` |
+| `docs/registration_demonstrations.md` | purpose and reproduction of the earlier `registration_demo` and `auto_registration_validation` executables |
 
-Figures: `docs/figures/` (registration, scan-quality and registration-metrology figures).
+Figures: `docs/figures/` (registration, scan-quality and registration-metrology figures). The semiconductor
+demonstration writes its own SVG figures into its output root (`scripts/plot_package_demo.py`).
 
 ## Synthesis
 
@@ -60,9 +64,34 @@ Figures: `docs/figures/` (registration, scan-quality and registration-metrology 
 
 ## Reproduction
 
-```
-scripts/run_scan_quality_experiments.sh build/scan_quality_experiments results/scan_quality
-scripts/run_registration_metrology_experiments.sh build/registration_metrology_experiments results/metrology
-```
+All commands run from the repository root after building; every driver refuses an output directory that
+already exists.
+
+| Study | Command | Notes |
+|---|---|---|
+| Synthetic scan demonstration | `scripts/run_simulate_demo.sh build/scan-to-cad-metrology results/simulate_demo` | byte-identical repeat check |
+| Deviation measurement | `scripts/run_deviation_validation.sh build/deviation_validation results/deviation_validation` | byte-identical repeat check |
+| Inspection verdict fixtures | `scripts/run_inspection_validation.sh build/inspection_validation results/inspection_validation` | repeat check and cross-artifact check (Python 3) |
+| Registration benchmark | `scripts/run_registration_benchmark.sh <smoke\|nominal\|comparative\|boundary> results/benchmark/<set>` | 138 runs over the nominal, comparative and boundary sets |
+| Scan quality | `scripts/run_scan_quality_experiments.sh build/scan_quality_experiments results/scan_quality [pilot\|full]` | `full` is 330 runs |
+| Registration-induced metrology | `scripts/run_registration_metrology_experiments.sh build/registration_metrology_experiments results/metrology [pilot\|full]` | |
+| Semiconductor demonstration | `scripts/run_package_demo.sh build/package_demo results/package_demo_candidate candidate` | `original` selects the first policy; repeat and cross-artifact checks |
+| Candidate policy evaluation | `build/package_policy_evaluation stress\|package\|fixtures\|verify` | about 22, 16, 3 and 4 minutes (`docs/package_policy_evaluation.md`); no script |
+| Earlier demonstrations | see `docs/registration_demonstrations.md` | |
 
 Raw outputs are git-ignored under `results/`; each document lists its configuration, seeds and commands.
+The repository does not contain the raw benchmark `results/`: the tables in the documents are the retained
+record (see the reproducibility note in `docs/registration_evaluation.md`).
+
+## Figure generation
+
+The tracked SVG files in `docs/figures/` were written by the standard-library analysis scripts from the
+recorded runs and copied into the repository by passing `docs/figures` as the figure directory. Without a
+second argument each script writes into `<results root>/figures`. No check ties the tracked files to a
+particular run; regenerating them requires the corresponding raw results.
+
+| Figures | Command |
+|---|---|
+| `automatic_registration_by_condition.svg`, `comparative_icp.svg`, `registration_runtime.svg` | `python3 -I scripts/analyze_registration_results.py results/benchmark docs/figures > summary.md` |
+| `scan_quality_*.svg` (five files) | `python3 -I scripts/analyze_scan_quality_results.py results/scan_quality docs/figures` |
+| `registration_metrology_*.svg` (four files) | `python3 -I scripts/analyze_registration_metrology_results.py results/metrology docs/figures` |

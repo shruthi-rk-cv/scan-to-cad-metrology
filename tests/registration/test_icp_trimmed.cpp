@@ -640,26 +640,8 @@ static_assert(std::is_same<decltype(&run_icp_trimmed_point_to_point), ExpectedSi
               "the trimmed estimator receives only the two clouds, an initial transform and "
               "its parameters");
 
-std::string read_file(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
 TEST(IcpTrimmedTest, InspectionPathHasNoGroundTruthOrSimulatorDependency) {
-    const std::string root = SCAN_TO_CAD_SOURCE_DIR;
-    // (1) Source text (necessary, not sufficient).
-    for (const char* rel :
-         {"/include/registration/icp_trimmed.hpp", "/src/registration/icp_trimmed.cpp",
-          "/src/registration/auto_registration.cpp", "/include/registration/auto_registration.hpp"}) {
-        SCOPED_TRACE(rel);
-        const std::string text = read_file(root + rel);
-        ASSERT_FALSE(text.empty());
-        for (const char* forbidden :
-             {"#include \"sim/", "#include \"cli/", "#include \"validation/", "#include <open3d",
-              "simulation/", "T_scan_to_cad_true", "T_cad_to_scan_true"}) {
-            EXPECT_EQ(text.find(forbidden), std::string::npos) << forbidden;
-        }
-    }
+    // (1) Source-text separation of the registration sources: tests/structure.
     // (2) Target dependencies: the registration library links only core and the
     // adapters (no sim, cli, validation, io or cad target).
     const std::string libs = SCAN_TO_CAD_REGISTRATION_LINK_LIBRARIES;

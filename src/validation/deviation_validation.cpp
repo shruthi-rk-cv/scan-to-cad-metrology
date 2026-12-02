@@ -1,7 +1,6 @@
 #include "validation/deviation_validation.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <limits>
 #include <sstream>
@@ -14,6 +13,8 @@
 #include "io/stl_loader.hpp"
 #include "report/deviation_csv.hpp"
 #include "sim/scan_simulator.hpp"
+#include "validation/scan_quality_metrics.hpp"
+#include "validation/validation_helpers.hpp"
 
 namespace scan_to_cad::validation {
 
@@ -26,27 +27,7 @@ constexpr double kEps = std::numeric_limits<double>::epsilon();
 const Eigen::Vector3d kBoxCentre(20.0, 12.5, 5.0);
 const Eigen::Vector3d kBoxHalf(20.0, 12.5, 5.0);
 
-// T_scan_to_cad of scripts/run_simulate_demo.sh (30 deg about z composed with
-// 10 deg about x, translation (12.5, -7.25, 30) mm), row-major.
-constexpr double kDemoTransform[16] = {
-    0.8660254037844387, -0.49240387650610395, 0.08682408883346515, 12.5,
-    0.49999999999999994, 0.8528685319524433, -0.1503837331804353, -7.25,
-    0.0, 0.17364817766693033, 0.984807753012208, 30.0,
-    0.0, 0.0, 0.0, 1.0};
-constexpr double kRotationTolerance = 2.2e-14;
 
-// Analytic signed distance to the axis-aligned box (positive outside).
-double box_signed_distance(const Eigen::Vector3d& p) {
-    const Eigen::Vector3d q = (p - kBoxCentre).cwiseAbs() - kBoxHalf;
-    return q.cwiseMax(0.0).norm() + std::min(q.maxCoeff(), 0.0);
-}
-
-std::string num(double v) {
-    char buf[64];
-    const auto r = std::to_chars(buf, buf + sizeof buf, v);
-    return std::string(buf, r.ptr);
-}
-std::string num(const std::optional<double>& v) { return v ? num(*v) : "NA"; }
 
 struct ErrorAccumulator {
     std::size_t n = 0;
@@ -304,7 +285,7 @@ Status run_deviation_case(const DeviationCaseSpec& spec, const std::string& cad_
         const std::size_t sample = *t.source_sample_index;
         const Eigen::Vector3d p_true = truth.sample_truth.defected.defected_cad_mm[sample];
         const double delta = truth.sample_truth.defected.displacement_mm[sample];
-        const double sd = box_signed_distance(p_true);
+        const double sd = analytic_box_signed_distance(p_true);
         const double band = backend_consistency_tolerance_mm(mesh_scale, p_true);
         if (first_band) {
             r.float32_band_min_mm = r.float32_band_max_mm = band;
@@ -390,8 +371,8 @@ const char* kStateNames[5] = {"on_surface", "ambiguous_band", "ambiguous_other",
 const char* kClassNames[4] = {"zero", "ambiguous", "determined", "boundary"};
 
 void metrics_columns(std::ostringstream& o, const ErrorMetrics& m) {
-    o << ',' << m.count << ',' << num(m.bias) << ',' << num(m.mae) << ','
-      << num(m.rmse) << ',' << num(m.max_abs);
+    o << ',' << m.count << ',' << format_shortest(m.bias) << ',' << format_shortest(m.mae) << ','
+      << format_shortest(m.rmse) << ',' << format_shortest(m.max_abs);
 }
 
 }  // namespace
@@ -414,7 +395,7 @@ std::string serialize_case_metrics_csv(const std::vector<DeviationCaseResult>& r
           << (r.observed_mode == DeviationMode::Signed ? "SIGNED" : "UNSIGNED_FALLBACK")
           << ',' << r.scan_points << ',' << r.inlier_points << ',' << r.outlier_points
           << ',' << r.removed_by_visibility << ',' << r.expected_valid << ','
-          << r.observed_valid << ',' << num(r.bound_mm) << ',' << num(r.guard_mm) << ','
+          << r.observed_valid << ',' << format_shortest(r.bound_mm) << ',' << format_shortest(r.guard_mm) << ','
           << r.sign_denominator << ',' << r.sign_agree;
         for (std::size_t c : r.expected_class_counts) {
             o << ',' << c;
@@ -434,16 +415,16 @@ std::string serialize_case_metrics_csv(const std::vector<DeviationCaseResult>& r
 namespace {
 
 void stats_lines(std::ostringstream& o, const char* label, const DeviationStatistics& s) {
-    o << "  " << label << ": N=" << s.count << " mean_signed=" << num(s.mean_signed_mm)
-      << " mean_abs=" << num(s.mean_abs_mm) << " std=" << num(s.std_dev_mm)
-      << " rms=" << num(s.rms_mm) << " max_abs=" << num(s.max_abs_mm)
-      << " p95_abs=" << num(s.p95_abs_mm) << "\n";
+    o << "  " << label << ": N=" << s.count << " mean_signed=" << format_shortest(s.mean_signed_mm)
+      << " mean_abs=" << format_shortest(s.mean_abs_mm) << " std=" << format_shortest(s.std_dev_mm)
+      << " rms=" << format_shortest(s.rms_mm) << " max_abs=" << format_shortest(s.max_abs_mm)
+      << " p95_abs=" << format_shortest(s.p95_abs_mm) << "\n";
 }
 
 void metric_line(std::ostringstream& o, const char* label, const ErrorMetrics& m) {
-    o << "  " << label << ": N=" << m.count << " bias=" << num(m.bias)
-      << " mae=" << num(m.mae) << " rmse=" << num(m.rmse)
-      << " max_abs=" << num(m.max_abs) << " (mm)\n";
+    o << "  " << label << ": N=" << m.count << " bias=" << format_shortest(m.bias)
+      << " mae=" << format_shortest(m.mae) << " rmse=" << format_shortest(m.rmse)
+      << " max_abs=" << format_shortest(m.max_abs) << " (mm)\n";
 }
 
 }  // namespace
@@ -458,7 +439,7 @@ std::string serialize_validation_summary(const std::vector<DeviationCaseResult>&
          "Statistics: population standard deviation (divisor N); nearest-rank p95 k=ceil(0.95N); "
          "sorted compensated summation.\n"
          "Heatmap: DIVERGING_RDBU_3STOP (signed), SEQUENTIAL_VIRIDIS_3STOP (unsigned fallback), "
-         "range " << num(kHeatmapRangeMm) << " mm (visualization only, not a tolerance).\n"
+         "range " << format_shortest(kHeatmapRangeMm) << " mm (visualization only, not a tolerance).\n"
          "Bound B = 100 * eps * s (SPEC 15.1), guard g = 2B, ambiguity band = SPEC 6.10 Float32 allowance.\n\n";
     for (const DeviationCaseResult& r : results) {
         o << "== case " << r.name << ": " << (r.passed() ? "PASS" : "FAIL") << " ==\n"
@@ -471,15 +452,15 @@ std::string serialize_validation_summary(const std::vector<DeviationCaseResult>&
         for (const std::string& why : r.mode_reasons) {
             o << " [" << why << "]";
         }
-        o << "\n  s=" << num(r.coordinate_scale_mm) << " B=" << num(r.bound_mm)
-          << " g=" << num(r.guard_mm) << " Float32 band over inliers ["
-          << num(r.float32_band_min_mm) << ", " << num(r.float32_band_max_mm) << "] mm\n"
+        o << "\n  s=" << format_shortest(r.coordinate_scale_mm) << " B=" << format_shortest(r.bound_mm)
+          << " g=" << format_shortest(r.guard_mm) << " Float32 band over inliers ["
+          << format_shortest(r.float32_band_min_mm) << ", " << format_shortest(r.float32_band_max_mm) << "] mm\n"
           << "  scan points " << r.scan_points << " = inliers " << r.inlier_points
           << " + outliers " << r.outlier_points << "; removed by visibility "
           << r.removed_by_visibility << " (observed scan-point accounting";
         if (r.nominal_facing_area_fraction) {
             o << "; simulator nominal facing area fraction "
-              << num(*r.nominal_facing_area_fraction) << ", not CAD surface coverage";
+              << format_shortest(*r.nominal_facing_area_fraction) << ", not CAD surface coverage";
         }
         o << ")\n  ledger: input " << r.ledger.input_points << " = non_finite "
           << r.ledger.excluded_non_finite << " + query_failed " << r.ledger.query_failed

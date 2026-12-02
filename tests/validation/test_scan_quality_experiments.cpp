@@ -405,26 +405,4 @@ TEST_F(ExperimentRuns, OutliersDoNotChangePairedInlierMeasurementsOrClassificati
     EXPECT_EQ(col(out, "acct_ok"), "1");
 }
 
-// ------------------------------------------------------ module boundaries
-
-TEST(ScanQualityBoundaries, InspectionPathDoesNotIncludeSimulatorOrExperimentCode) {
-    const fs::path root(SCAN_TO_CAD_SOURCE_DIR);
-    for (const char* module : {"registration", "deviation", "inspection", "report"}) {
-        for (const char* base : {"src", "include"}) {
-            const fs::path dir = root / base / module;
-            ASSERT_TRUE(fs::exists(dir)) << dir;
-            for (const auto& e : fs::recursive_directory_iterator(dir)) {
-                if (!e.is_regular_file()) continue;
-                std::ifstream f(e.path());
-                std::string line;
-                while (std::getline(f, line)) {
-                    if (line.find("#include") == std::string::npos) continue;
-                    EXPECT_EQ(line.find("\"sim/"), std::string::npos) << e.path();
-                    EXPECT_EQ(line.find("\"validation/"), std::string::npos) << e.path();
-                }
-            }
-        }
-    }
-}
-
 }  // namespace

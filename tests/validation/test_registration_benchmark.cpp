@@ -1241,25 +1241,6 @@ std::string read_text(const fs::path& p) {
     return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
 
-TEST(BenchmarkIsolation, RegistrationSourcesDoNotReferenceSimulationOrBenchmark) {
-    const fs::path src(SCAN_TO_CAD_SOURCE_DIR);
-    std::size_t scanned = 0;
-    for (const char* dir : {"include/registration", "src/registration", "include/adapters", "adapters"}) {
-        for (const auto& e : fs::recursive_directory_iterator(src / dir)) {
-            if (!e.is_regular_file()) continue;
-            const std::string text = read_text(e.path());
-            ++scanned;
-            EXPECT_EQ(text.find("#include \"sim/"), std::string::npos) << e.path();
-            EXPECT_EQ(text.find("#include \"validation/"), std::string::npos) << e.path();
-            for (const char* token : {"T_scan_to_cad_true", "T_cad_to_scan_true", "ground_truth.csv",
-                                      "simulation_manifest", "HarnessTruth", "GeneratedCase"}) {
-                EXPECT_EQ(text.find(token), std::string::npos) << e.path() << " " << token;
-            }
-        }
-    }
-    EXPECT_GE(scanned, 15u);
-}
-
 TEST(BenchmarkIsolation, RegistrationCallsReceiveOnlyCloudsAndConfiguration) {
     // The runner passes registration components gc.inputs (two clouds), the
     // configuration and, for Protocol A, gc.local_init; the truth is touched

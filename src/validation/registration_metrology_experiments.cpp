@@ -1,7 +1,6 @@
 #include "validation/registration_metrology_experiments.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -34,23 +33,11 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kC = 100.0;  // SPEC §15.1 multiplier
 constexpr double kEps = std::numeric_limits<double>::epsilon();
 constexpr double kGaussianRatio = 2.5;  // R / sigma, as in the scan-quality experiments
-constexpr double kRotationTolerance = 2.2e-14;
 const Vector3d kBoxLo(0.0, 0.0, 0.0), kBoxHi(40.0, 25.0, 10.0);
 const Vector3d kBoxCentre(20.0, 12.5, 5.0);
 const Vector3d kBoxDefectCentre(10.0, 12.5, 10.0);
 
-// Same transform as the group A of the scan-quality experiments.
-constexpr double kDemoTransform[16] = {
-    0.8660254037844387, -0.49240387650610395, 0.08682408883346515, 12.5,
-    0.49999999999999994, 0.8528685319524433, -0.1503837331804353, -7.25,
-    0.0, 0.17364817766693033, 0.984807753012208, 30.0,
-    0.0, 0.0, 0.0, 1.0};
 
-std::string num(double v) {
-    char buf[64];
-    const auto r = std::to_chars(buf, buf + sizeof buf, v);
-    return std::string(buf, r.ptr);
-}
 
 // Row builder. A non-finite value is recorded and turned into an error by
 // finish(); it is never written (SPEC §17).
@@ -61,7 +48,7 @@ public:
     void b(const std::string& k, bool v) { row_.emplace_back(k, v ? "1" : "0"); }
     void d(const std::string& k, double v) {
         if (!std::isfinite(v)) bad_ = k;
-        row_.emplace_back(k, num(v));
+        row_.emplace_back(k, format_shortest(v));
     }
     void od(const std::string& k, const std::optional<double>& v) {
         if (v) d(k, *v); else row_.emplace_back(k, "NA");
@@ -948,13 +935,6 @@ Status run_icp_variant(int variant, const PointCloud& scan, const PointCloud& ca
     return Status::ok();  // a rejected ICP is an observation, not a harness error
 }
 
-double cloud_scale(const PointCloud& a, const PointCloud& b) {
-    double s = 0.0;
-    for (std::size_t i = 0; i < a.size(); ++i) s = std::max(s, a.point_mm(i).cwiseAbs().maxCoeff());
-    for (std::size_t i = 0; i < b.size(); ++i) s = std::max(s, b.point_mm(i).cwiseAbs().maxCoeff());
-    return s;
-}
-
 std::vector<Vector3d> cloud_points(const PointCloud& c) {
     std::vector<Vector3d> v;
     v.reserve(c.size());
@@ -1011,7 +991,7 @@ Status run_absorption_scan(const ExperimentContext& box, const DefectCondition& 
         if (!s.is_ok()) return s;
         cad = samples.points;
     }
-    const double scale = cloud_scale(g.scan, cad);
+    const double scale = max_abs_coordinate_mm(g.scan, cad);
     const std::vector<Vector3d> scan_pts = cloud_points(g.scan);
     Arm ref;
     s = inspect_arm(box, g.scan, T_true, ref);
@@ -1121,7 +1101,7 @@ Status run_auto_attempt(const AutoContexts& ctxs, int fixture, int condition, in
     // Registration receives only the two clouds and the frozen configuration.
     const registration::AutoRegistrationParameters params = make_frozen_auto_parameters(
         registration::LocalRefinementMethod::EigenTrimmedPointToPoint,
-        static_cast<std::uint32_t>(seed_ransac), cloud_scale(g.scan, cad));
+        static_cast<std::uint32_t>(seed_ransac), max_abs_coordinate_mm(g.scan, cad));
     registration::AutoRegistrationResult result;
     registration::AutoRegistrationDiagnostics diag;
     const Status rs = registration::run_auto_registration(g.scan, cad, params, result, diag);
@@ -1376,14 +1356,14 @@ std::string serialize_metrology_config(const std::string& open3d_version) {
 #else
     o << "  \"compiler_optimization\": \"none (no -O flags; absolute runtimes are not representative of an optimized build)\",\n";
 #endif
-    o << "  \"inspection\": {\"tolerance_mm\": " << num(kExpToleranceMm)
-      << ", \"cluster_radius_mm\": " << num(kExpClusterRadiusMm)
+    o << "  \"inspection\": {\"tolerance_mm\": " << format_shortest(kExpToleranceMm)
+      << ", \"cluster_radius_mm\": " << format_shortest(kExpClusterRadiusMm)
       << ", \"min_region_points\": " << kExpMinRegionPoints
       << ", \"coverage_samples\": " << kExpCoverageSamples
       << ", \"coverage_seed\": " << kExpCoverageSeed
-      << ", \"coverage_radius_mm\": " << num(kExpCoverageRadiusMm)
+      << ", \"coverage_radius_mm\": " << format_shortest(kExpCoverageRadiusMm)
       << ", \"coverage_min_support\": " << kExpCoverageMinSupport
-      << ", \"coverage_min_fraction\": " << num(kExpCoverageMinFraction) << "},\n";
+      << ", \"coverage_min_fraction\": " << format_shortest(kExpCoverageMinFraction) << "},\n";
     o << "  \"seeds\": {\"sampling\": \"1000+k\", \"noise\": \"2000+k\", \"k\": \"1..5\""
       << ", \"auto_base\": " << kAutoSeedBase << ", \"auto_streams\": \"cad +1, scan +2, noise +3, pose +5, ransac +7 (+1000 k)\"},\n";
     o << "  \"true_alignment_A_B_D\": \"demo transform of the scan-quality group A\",\n";
@@ -1391,18 +1371,18 @@ std::string serialize_metrology_config(const std::string& open3d_version) {
     bool first = true;
     for (const DefectCondition& c : alignment_conditions()) {
         o << (first ? "" : ", ") << "{\"id\": \"" << c.id << "\", \"amplitude_mm\": "
-          << num(c.amplitude_mm) << ", \"radius_mm\": " << num(c.support_radius_mm) << "}";
+          << format_shortest(c.amplitude_mm) << ", \"radius_mm\": " << format_shortest(c.support_radius_mm) << "}";
         first = false;
     }
     o << "], \"perturbations\": [";
     first = true;
     for (const Perturbation& p : alignment_perturbations()) {
         o << (first ? "" : ", ") << "{\"id\": \"" << p.id << "\", \"description\": \""
-          << p.description << "\", \"angle_rad\": " << num(p.angle_rad) << ", \"axis\": ["
-          << num(p.axis.x()) << ", " << num(p.axis.y()) << ", " << num(p.axis.z())
-          << "], \"centre_mm\": [" << num(p.centre_mm.x()) << ", " << num(p.centre_mm.y()) << ", "
-          << num(p.centre_mm.z()) << "], \"translation_mm\": [" << num(p.translation_mm.x()) << ", "
-          << num(p.translation_mm.y()) << ", " << num(p.translation_mm.z()) << "]}";
+          << p.description << "\", \"angle_rad\": " << format_shortest(p.angle_rad) << ", \"axis\": ["
+          << format_shortest(p.axis.x()) << ", " << format_shortest(p.axis.y()) << ", " << format_shortest(p.axis.z())
+          << "], \"centre_mm\": [" << format_shortest(p.centre_mm.x()) << ", " << format_shortest(p.centre_mm.y()) << ", "
+          << format_shortest(p.centre_mm.z()) << "], \"translation_mm\": [" << format_shortest(p.translation_mm.x()) << ", "
+          << format_shortest(p.translation_mm.y()) << ", " << format_shortest(p.translation_mm.z()) << "]}";
         first = false;
     }
     o << "], \"defect_condition_perturbations\": [";
@@ -1423,15 +1403,15 @@ std::string serialize_metrology_config(const std::string& open3d_version) {
     for (const DefectCondition& c : absorption_conditions()) {
         o << (first ? "" : ", ") << "{\"id\": \"" << c.id << "\", \"profile\": \""
           << (c.profile == DefectKind::Bump ? "gaussian" : (c.profile == DefectKind::Pocket ? "flat" : "none"))
-          << "\", \"amplitude_mm\": " << num(c.amplitude_mm) << ", \"radius_mm\": "
-          << num(c.support_radius_mm) << "}";
+          << "\", \"amplitude_mm\": " << format_shortest(c.amplitude_mm) << ", \"radius_mm\": "
+          << format_shortest(c.support_radius_mm) << "}";
         first = false;
     }
     o << "]},\n";
     o << "  \"automatic\": {\"scan_points\": " << kAutoSampleCount << ", \"noise_sigma_mm\": "
-      << num(kAutoNoiseSigmaMm) << ", \"configuration\": \"make_frozen_auto_parameters, trimmed ICP\"},\n";
+      << format_shortest(kAutoNoiseSigmaMm) << ", \"configuration\": \"make_frozen_auto_parameters, trimmed ICP\"},\n";
     o << "  \"runtime\": {\"sizes\": [5000, 20000, 80000, 320000], \"noise_sigma_mm\": "
-      << num(kRuntimeNoiseSigmaMm) << ", \"warmups\": " << kRuntimeWarmups
+      << format_shortest(kRuntimeNoiseSigmaMm) << ", \"warmups\": " << kRuntimeWarmups
       << ", \"repetitions\": " << kRuntimeRepetitions << "}\n";
     o << "}\n";
     return o.str();

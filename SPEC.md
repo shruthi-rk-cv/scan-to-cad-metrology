@@ -122,7 +122,7 @@ Contains units, registration parameters, random seed (synthetic mode), tolerance
 | `manifest.json` | `inspect` | Yes | Seed of the scan source if known, input file hashes, library versions, build type, thread count, command line. Contains no simulator ground truth. |
 | `simulation/ground_truth.csv` | `simulate` only | Synthetic runs | Simulator-owned ground-truth labels (Section 10.3) |
 | `simulation/simulation_manifest.json` | `simulate` only | Synthetic runs | Seed, RNG engine, `T_scan_to_cad_true`, `T_cad_to_scan_true`, sampling bounds, generation parameters |
-| Validation plots | `validate` / optional script | Optional | Produced by the optional Python script (Section 19) |
+| Validation plots | validation executables / optional scripts | Optional | Produced by the optional Python 3 scripts under `scripts/` (Section 19) |
 
 ### 5.2 Deviation mode
 Every output that reports deviations SHALL carry `deviation_mode`, with value `SIGNED` or `UNSIGNED_FALLBACK`. The mode is selected by the eligibility checks in Section 7.
@@ -166,7 +166,7 @@ Units SHALL be stated in JSON field names or in a `units` entry. Floating-point 
 - **Responsibility:** writes JSON, CSV, PLY, HTML and the inspection manifest.
 
 ### 6.9 `cli`
-- **Responsibility:** command-line entry point with subcommands `inspect` (real or synthetic scan input), `simulate` (generate a synthetic scan and simulator-owned records), and `validate` (run validation sweeps).
+- **Responsibility:** command-line entry point with subcommands `inspect` (real or synthetic scan input), `simulate` (generate a synthetic scan and simulator-owned records), and `validate` (run validation sweeps). Of these, `simulate` is implemented; `inspect` is pending (Section 22). Validation sweeps are currently run by separate validation executables built from `apps/` (Section 21), not by a `validate` subcommand.
 - **Exit codes:** distinct non-zero codes are defined in the CLI header for FAIL, INSUFFICIENT COVERAGE, INCONCLUSIVE, registration failure, input or configuration error, and internal error. PASS exits with 0.
 
 ### 6.10 `adapters`
@@ -507,7 +507,7 @@ The multiplier `c` is a conservative default and MAY be changed with written jus
 - **Regression:** fixed-seed outputs compared within Section 15.1 tolerances.
 - **Validation sweeps:** empirical studies (Section 16). Not part of the default unit-test set.
 
-Tests are intended to be registered with CTest and labelled `unit`, `integration`, `regression` or `validation`. This registration requires GoogleTest and CTest integration in `CMakeLists.txt`, which is a **separately reviewed future CMake change** and is not part of the current build (Section 20).
+Tests are registered with CTest (`add_test` in `CMakeLists.txt`, GoogleTest required by the build) and labelled `unit`, `integration`, `regression` or `validation`. The labels currently in use are `unit`, `integration` and `validation`; `regression` is reserved. Adding or changing test targets is a reviewed CMake change (Section 20).
 
 ---
 
@@ -606,10 +606,10 @@ As specified in Section 10.3. Written only by `simulate`.
 
 ## 19. Validation Plots (optional tooling)
 
-- Validation plots are produced by an **optional** Python 3 script under `scripts/`, using Matplotlib, reading `result.json`, `deviations.csv`, `simulation/ground_truth.csv`, `simulation/simulation_manifest.json` and sweep summaries. The script is a validation tool and is not part of the inspection path.
-- The C++ build, the inspection pipeline and the HTML report do not depend on Python or Matplotlib.
-- If Python or Matplotlib is unavailable, the script reports the missing dependency and exits with a non-zero code. The rest of the pipeline is unaffected.
-- The current environment does not have numpy or matplotlib installed. This specification does not install them and the build does not require them.
+- Validation plots and analysis tables are produced by **optional** Python 3 scripts under `scripts/`. The current scripts use the Python standard library only (they write SVG and text) and read validation-run outputs such as `result.json`, `deviations.csv` and sweep summaries. They are validation tools and are not part of the inspection path.
+- The C++ build, the inspection pipeline and the HTML report do not depend on Python.
+- If Python is unavailable, a script fails with a non-zero exit code and the rest of the pipeline is unaffected. Tests that call the cross-artifact checker report an explicit skip in that case.
+- The current environment does not have numpy or matplotlib installed. The scripts do not require them; this specification does not install them and the build does not require them.
 
 ---
 
@@ -617,10 +617,10 @@ As specified in Section 10.3. Written only by `simulate`.
 
 - **Language:** C++17.
 - **Build system:** the existing `CMakeLists.txt` with `find_package(Open3D REQUIRED)`. This specification does not change CMake.
-- **GoogleTest and CTest:** adding test targets requires a **separately reviewed future CMake change**. It is not part of this specification's implementation scope and is not present in the current build.
+- **GoogleTest and CTest:** test targets are registered in `CMakeLists.txt` and `find_package(GTest REQUIRED CONFIG)` makes GoogleTest a build requirement. Adding or changing test targets requires a reviewed CMake change.
 - **Open3D:** prebuilt 0.19.0 (cxx11-abi), located through `CMAKE_PREFIX_PATH`, as in the existing build cache.
 - **Eigen3:** system package or the copy bundled with the Open3D installation (Decision D3).
-- **GoogleTest:** system package (`GTest` CMake configuration present on the development machine), to be used by the future test CMake change.
+- **GoogleTest:** system package (`GTest` CMake configuration present on the development machine), used by the registered test targets.
 - **Platform:** CPU-only, WSL2 Linux, GCC 15.x, CMake 4.x with a minimum of 3.18 as declared in the existing project.
 - **Excluded:** Docker, DVC, MLflow, Weights & Biases, S3 and other external experiment or storage services.
 
@@ -633,12 +633,15 @@ CMakeLists.txt          existing; not changed by this specification
 SPEC.md                 this document
 src/                    existing entry point; module sources under src/<module>/
 include/<module>/       public headers
+src/validation/, include/validation/
+                        validation harnesses behind the validation executables; they may use `sim` and
+                        ground truth, and no inspection-path module depends on them (Section 10.4)
 adapters/               the only location that includes Open3D headers (Section 6.10)
-tests/<module>/         GoogleTest sources (future, Section 20)
-apps/                   command-line entry points
+tests/<module>/         GoogleTest sources (registered with CTest, Section 20)
+apps/                   validation and demonstration executables
 data/                   CAD fixtures and small reference data (generated data is git-ignored)
 docs/                   supplementary documentation
-scripts/                optional validation plot script
+scripts/                run scripts and optional validation scripts (Python 3 standard library, Section 19)
 ```
 
 Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are already git-ignored.
@@ -668,7 +671,7 @@ Generated outputs (`results/`, `data/synthetic/`, `data/generated/`) are already
 
 ## 23. Traceability
 
-Each row maps a requirement to the section that states it, the module that implements it, and the artifact that verifies it. The verification artifacts are test targets or validation outputs that will exist once the future test CMake change (Section 20) is made.
+Each row maps a requirement to the section that states it, the module that implements it, and the artifact that verifies it. The verification artifacts are the CTest targets registered in `CMakeLists.txt` (Section 20) and validation outputs; rows whose artifact depends on a pending requirement (Section 22) remain open.
 
 | ID | Requirement | Section | Module | Verification |
 |---|---|---|---|---|
@@ -714,7 +717,7 @@ Defaults below apply unless the project owner changes them.
 | D6 | Tolerance model | Two-sided band `[-t_minus, +t_plus]`, with per-region overrides |
 | D7 | Coverage parameters `N`, `r`, minimum fraction | Configurable; chosen with the owner after the first validation sweep |
 | D8 | JSON handling | Open3D-exposed facilities or a minimal project writer; no new library without approval |
-| D9 | Plot tooling | Optional Python 3 and Matplotlib script |
+| D9 | Plot tooling | Optional Python 3 scripts; the current scripts use the standard library only (Section 19) |
 | D10 | Thread policy | Repeatability by default; single-thread mode for byte-identical output |
 | D11 | Repository layout (Section 21) | As written |
 | D12 | Deviation-based filtering | Not permitted in the verdict path (Section 11.1); outlier diagnostics only |

@@ -456,43 +456,4 @@ TEST(ToleranceClassificationPipelineTest, PreservesTheDeviationRecords) {
     EXPECT_EQ(c.ledger.input_points, m.u.points.size());
 }
 
-// ------------------------------------------------- SPEC §12 separation
-
-std::string read_text(const std::string& relative) {
-    std::ifstream in(std::string(SCAN_TO_CAD_SOURCE_DIR) + "/" + relative);
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
-TEST(ToleranceSeparationTest, InspectionSourcesImportNoSimulatorTestOrNumericalAllowance) {
-    const char* const files[] = {
-        "include/inspection/tolerance_band.hpp",
-        "include/inspection/tolerance_classification.hpp",
-        "src/inspection/tolerance_band.cpp",
-        "src/inspection/tolerance_classification.cpp"};
-    for (const char* f : files) {
-        const std::string text = read_text(f);
-        ASSERT_FALSE(text.empty()) << f;
-        std::istringstream lines(text);
-        std::string line;
-        while (std::getline(lines, line)) {
-            if (line.rfind("#include", 0) != 0) {
-                continue;
-            }
-            EXPECT_EQ(line.find("sim/"), std::string::npos) << f << ": " << line;
-            EXPECT_EQ(line.find("validation/"), std::string::npos) << f << ": " << line;
-            EXPECT_EQ(line.find("test"), std::string::npos) << f << ": " << line;
-            EXPECT_EQ(line.find("open3d"), std::string::npos) << f << ": " << line;
-            EXPECT_EQ(line.find("Open3D"), std::string::npos) << f << ": " << line;
-            EXPECT_EQ(line.find("adapters/"), std::string::npos) << f << ": " << line;
-        }
-        for (const char* banned :
-             {"backend_consistency_tolerance_mm", "T_scan_to_cad_true",
-              "T_cad_to_scan_true", "simulation/", "ground_truth"}) {
-            EXPECT_EQ(text.find(banned), std::string::npos) << f << ": " << banned;
-        }
-    }
-}
-
 }  // namespace

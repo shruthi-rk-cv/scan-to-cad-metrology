@@ -48,10 +48,7 @@ static Ev eval_full(const PointCloud& s, const PointCloud& cad, const RigidTrans
     (void)registration::build_correspondences(m, idx, cp, set, cd);
     return {double(cd.accepted_count) / cd.source_count, cd.rmse_mm().value_or(-1)};
 }
-static double scale_of(const PointCloud& a, const PointCloud& b) {
-    double s = 0; for (std::size_t i = 0; i < a.size(); ++i) s = std::max(s, a.point_mm(i).cwiseAbs().maxCoeff());
-    for (std::size_t i = 0; i < b.size(); ++i) s = std::max(s, b.point_mm(i).cwiseAbs().maxCoeff()); return s;
-}
+static double scale_of(const PointCloud& a, const PointCloud& b) { return validation::max_abs_coordinate_mm(a, b); }
 // Package pose score against the truth (ground truth: scoring only).
 struct Score { double rot = 0, rms = 0, mx = 0; std::string corner; std::string label; };
 static Score score_pkg(const RigidTransform& est, const RigidTransform& Tt, const PointCloud& cadc) {

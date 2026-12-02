@@ -5,6 +5,7 @@
 #include "validation/validation_helpers.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 
 #include <Eigen/Geometry>
@@ -12,6 +13,23 @@
 #include "validation/icp_export.hpp"
 
 namespace scan_to_cad::validation {
+
+double max_abs_coordinate_mm(const PointCloud& a, const PointCloud& b) {
+    double s = 0.0;
+    for (std::size_t i = 0; i < a.size(); ++i) s = std::max(s, a.point_mm(i).cwiseAbs().maxCoeff());
+    for (std::size_t i = 0; i < b.size(); ++i) s = std::max(s, b.point_mm(i).cwiseAbs().maxCoeff());
+    return s;
+}
+
+std::string format_shortest(double v) {
+    char buf[64];
+    const auto r = std::to_chars(buf, buf + sizeof buf, v);
+    return std::string(buf, r.ptr);
+}
+
+std::string format_shortest(const std::optional<double>& v) {
+    return v ? format_shortest(*v) : "NA";
+}
 
 namespace {
 

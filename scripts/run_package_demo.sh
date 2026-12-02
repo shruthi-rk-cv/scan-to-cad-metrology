@@ -32,9 +32,20 @@ echo "fixture: regenerated STL is byte-identical to $FIXTURE"
 
 # 2. Supplementary separation check: the operational translation unit includes
 #    no simulator header and names no ground-truth record.
-if grep -nE '#include +"sim/|T_scan_to_cad_true|T_cad_to_scan_true|simulation/' \
-        src/validation/package_demo_inspection.cpp; then
+SEP_SRC=src/validation/package_demo_inspection.cpp
+if [ ! -f "$SEP_SRC" ] || [ ! -r "$SEP_SRC" ]; then
+    echo "separation check cannot read $SEP_SRC" >&2
+    exit 1
+fi
+set +e
+grep -nE '#include +"sim/|T_scan_to_cad_true|T_cad_to_scan_true|simulation/' "$SEP_SRC"
+GREP_RC=$?
+set -e
+if [ "$GREP_RC" -eq 0 ]; then
     echo "separation check failed" >&2
+    exit 1
+elif [ "$GREP_RC" -ne 1 ]; then
+    echo "separation check: grep error (status $GREP_RC)" >&2
     exit 1
 fi
 echo "separation: package_demo_inspection.cpp has no simulator include or ground-truth name"
@@ -48,14 +59,15 @@ for d in "$ROOT"/*/operational "$ROOT"/*/ground_truth_aligned; do
 done
 
 # 5. Repeat one accepted and one failed case; compare the artifacts.
-mapfile -t PICK < <(python3 -I - "$ROOT/summary.csv" <<'PY'
+PICK_OUT="$(python3 -I - "$ROOT/summary.csv" <<'PY'
 import csv, sys
 rows = list(csv.DictReader(open(sys.argv[1], newline="")))
 acc = [r["case"] for r in rows if r["registration_accepted"] == "true"]
 bad = [r["case"] for r in rows if r["registration_accepted"] != "true"]
 print((acc[0] if acc else "") + "," + (bad[0] if bad else ""))
 PY
-)
+)" || { echo "case selection failed for $ROOT/summary.csv" >&2; exit 1; }
+PICK=("$PICK_OUT")
 CASES="$(echo "${PICK[0]}" | tr -d ',' )"
 if [ -n "$CASES" ]; then
     "$BIN" "${ROOT}_repeat" --policy "$POLICY" --cases "$CASES"

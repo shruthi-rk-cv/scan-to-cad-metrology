@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <ctime>
 #include <limits>
@@ -17,6 +16,7 @@
 #include "report/json_writer.hpp"
 #include "sim/scan_simulator.hpp"
 #include "validation/scan_quality_metrics.hpp"
+#include "validation/validation_helpers.hpp"
 
 namespace scan_to_cad::validation {
 
@@ -30,19 +30,7 @@ constexpr double kGaussianRatio = 2.5;  // R / sigma of the existing fixture
 const Eigen::Vector3d kDefectCentre(10.0, 12.5, 10.0);
 constexpr std::size_t kMaxDiscrepanciesPerRun = 25;
 
-// Same transform as scripts/run_simulate_demo.sh (deviation_validation.cpp).
-constexpr double kDemoTransform[16] = {
-    0.8660254037844387, -0.49240387650610395, 0.08682408883346515, 12.5,
-    0.49999999999999994, 0.8528685319524433, -0.1503837331804353, -7.25,
-    0.0, 0.17364817766693033, 0.984807753012208, 30.0,
-    0.0, 0.0, 0.0, 1.0};
-constexpr double kRotationTolerance = 2.2e-14;
 
-std::string num(double v) {
-    char buf[64];
-    const auto r = std::to_chars(buf, buf + sizeof buf, v);
-    return std::string(buf, r.ptr);
-}
 
 // Ordered (name, value) columns; header and values come from the same code.
 class Cols {
@@ -52,7 +40,7 @@ public:
     void b(const std::string& k, bool v) { c_.emplace_back(k, v ? "1" : "0"); }
     void d(const std::string& k, double v) {
         if (!std::isfinite(v)) bad_ = true;
-        c_.emplace_back(k, num(v));
+        c_.emplace_back(k, format_shortest(v));
     }
     void od(const std::string& k, const std::optional<double>& v) {
         if (v) d(k, *v); else c_.emplace_back(k, "NA");
@@ -181,35 +169,35 @@ std::vector<CellSpec> experiment_cells() {
     // E: extent x amplitude, Gaussian, noiseless, N = 20000.
     for (const double a : {0.225, 0.275, 0.35, 0.50}) {
         for (const double r : {2.0, 3.5, 5.0}) {
-            v.push_back(cell("E", "E_A" + num(a) + "_R" + num(r), DefectKind::Bump, a, r, 20000,
+            v.push_back(cell("E", "E_A" + format_shortest(a) + "_R" + format_shortest(r), DefectKind::Bump, a, r, 20000,
                              0.0, 0.0));
         }
     }
     // P: extent x density, flat pocket -0.5, noiseless.
     for (const double r : {1.0, 1.5, 2.5}) {
         for (const std::size_t n : {5000u, 10000u, 20000u, 40000u}) {
-            v.push_back(cell("P", "P_R" + num(r) + "_N" + std::to_string(n), DefectKind::Pocket,
+            v.push_back(cell("P", "P_R" + format_shortest(r) + "_N" + std::to_string(n), DefectKind::Pocket,
                              -0.5, r, n, 0.0, 0.0));
         }
     }
     // N: amplitude x noise, pocket R = 2.5, N = 20000.
     for (const double a : {-0.125, -0.225, -0.275, -0.50}) {
         for (const double s : {0.0, 0.05, 0.10}) {
-            v.push_back(cell("N", "N_A" + num(a) + "_s" + num(s), DefectKind::Pocket, a, 2.5,
+            v.push_back(cell("N", "N_A" + format_shortest(a) + "_s" + format_shortest(s), DefectKind::Pocket, a, 2.5,
                              20000, s, 0.0));
         }
     }
     // Z: defect-free noise x density.
     for (const double s : {0.05, 0.075, 0.10, 0.125}) {
         for (const std::size_t n : {20000u, 80000u}) {
-            v.push_back(cell("Z", "Z_s" + num(s) + "_N" + std::to_string(n), DefectKind::None, 0.0,
+            v.push_back(cell("Z", "Z_s" + format_shortest(s) + "_N" + std::to_string(n), DefectKind::None, 0.0,
                              0.0, n, s, 0.0));
         }
     }
     // O: outliers, with and without a defect.
     for (const bool bump : {false, true}) {
         for (const double f : {0.0, 0.001, 0.01, 0.05}) {
-            v.push_back(cell("O", std::string("O_") + (bump ? "bump" : "none") + "_f" + num(f),
+            v.push_back(cell("O", std::string("O_") + (bump ? "bump" : "none") + "_f" + format_shortest(f),
                              bump ? DefectKind::Bump : DefectKind::None, bump ? 0.5 : 0.0,
                              bump ? 5.0 : 0.0, 20000, 0.0, f));
         }
@@ -217,7 +205,7 @@ std::vector<CellSpec> experiment_cells() {
     // A: measurement accuracy with the known non-trivial transform.
     for (const bool bump : {true, false}) {
         for (const double s : {0.02, 0.05, 0.10}) {
-            CellSpec c = cell("A", std::string("A_") + (bump ? "bump" : "pocket") + "_s" + num(s),
+            CellSpec c = cell("A", std::string("A_") + (bump ? "bump" : "pocket") + "_s" + format_shortest(s),
                               bump ? DefectKind::Bump : DefectKind::Pocket, bump ? 0.5 : -0.5, 5.0,
                               20000, s, 0.0);
             c.demo_transform = true;
@@ -769,10 +757,10 @@ std::string serialize_discrepancies_csv(const std::vector<RunRecord>& runs) {
     for (const RunRecord& r : runs) {
         for (const Discrepancy& d : r.discrepancies) {
             os << d.run_id << "," << d.kind << "," << d.scan_index << "," << d.role << ","
-               << num(d.observed_cad_mm.x()) << "," << num(d.observed_cad_mm.y()) << ","
-               << num(d.observed_cad_mm.z()) << "," << num(d.analytic_signed_distance_mm) << ","
-               << (d.estimated_unsigned_mm ? num(*d.estimated_unsigned_mm) : "NA") << ","
-               << (d.estimated_signed_mm ? num(*d.estimated_signed_mm) : "NA") << ","
+               << format_shortest(d.observed_cad_mm.x()) << "," << format_shortest(d.observed_cad_mm.y()) << ","
+               << format_shortest(d.observed_cad_mm.z()) << "," << format_shortest(d.analytic_signed_distance_mm) << ","
+               << (d.estimated_unsigned_mm ? format_shortest(*d.estimated_unsigned_mm) : "NA") << ","
+               << (d.estimated_signed_mm ? format_shortest(*d.estimated_signed_mm) : "NA") << ","
                << (d.face ? std::to_string(*d.face) : "NA") << "," << d.detail << "\n";
         }
     }
@@ -782,7 +770,7 @@ std::string serialize_discrepancies_csv(const std::vector<RunRecord>& runs) {
 std::string serialize_timing_csv(const std::vector<RunRecord>& runs) {
     std::ostringstream os;
     os << "run_id,cpu_seconds\n";
-    for (const RunRecord& r : runs) os << r.run_id << "," << num(r.cpu_seconds) << "\n";
+    for (const RunRecord& r : runs) os << r.run_id << "," << format_shortest(r.cpu_seconds) << "\n";
     return os.str();
 }
 

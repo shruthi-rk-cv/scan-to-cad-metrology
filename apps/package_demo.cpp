@@ -83,6 +83,14 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+    for (char id : selected) {
+        bool known = false;
+        for (const pd::ScenarioSpec& spec : pd::package_scenarios()) known = known || spec.id == id;
+        if (!known) {
+            std::cerr << "unknown case id '" << id << "'\n" << usage;
+            return 2;
+        }
+    }
     std::error_code ec;
     if (std::filesystem::exists(out_dir, ec) || std::filesystem::is_symlink(out_dir, ec)) {
         std::cerr << "output directory already exists; it is never replaced: " << out_dir << "\n";

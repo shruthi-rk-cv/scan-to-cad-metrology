@@ -503,12 +503,7 @@ Status generate_case(const FixtureGeometry& fx, const CaseSpec& spec, GeneratedC
     t.scales.h_sampling_relative_mm =
         std::sqrt(fx.surface_area_mm2 / static_cast<double>(spec.nominal_count));
     t.scales.bbox_diagonal_mm = fx.bbox_diagonal_mm;
-    for (std::size_t i = 0; i < g.inputs.scan_mm.size(); ++i) {
-        t.kabsch_scale_mm = std::max(t.kabsch_scale_mm, g.inputs.scan_mm.point_mm(i).cwiseAbs().maxCoeff());
-    }
-    for (std::size_t i = 0; i < g.inputs.cad_mm.size(); ++i) {
-        t.kabsch_scale_mm = std::max(t.kabsch_scale_mm, g.inputs.cad_mm.point_mm(i).cwiseAbs().maxCoeff());
-    }
+    t.kabsch_scale_mm = max_abs_coordinate_mm(g.inputs.scan_mm, g.inputs.cad_mm);
 
     // Protocol A: controlled initialisation T_init = D . T_true, D about the
     // centroid c of the CAD target cloud: D p = R_d (p - c) + c + t d.

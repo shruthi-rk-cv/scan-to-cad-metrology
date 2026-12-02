@@ -20,17 +20,6 @@ namespace scan_to_cad::validation::package_demo {
 
 namespace {
 
-double coordinate_scale(const PointCloud& a, const PointCloud& b) {
-    double s = 0.0;
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        s = std::max(s, a.point_mm(i).cwiseAbs().maxCoeff());
-    }
-    for (std::size_t i = 0; i < b.size(); ++i) {
-        s = std::max(s, b.point_mm(i).cwiseAbs().maxCoeff());
-    }
-    return s;
-}
-
 // The measurement and inspection chain for one alignment, or the failure
 // model when `T` is null. `registration` is the already decided descriptor.
 Status build_model(const ExperimentContext& cad, const PointCloud& scan, const RigidTransform* T,
@@ -150,7 +139,7 @@ Status run_operational_inspection(const ExperimentContext& cad, const PointCloud
     if (!s.is_ok()) return s;
     const PointCloud& cad_cloud = samples.points;
 
-    o.coordinate_scale_mm = coordinate_scale(scan, cad_cloud);
+    o.coordinate_scale_mm = max_abs_coordinate_mm(scan, cad_cloud);
     o.policy = config.policy;
     registration::AutoRegistrationParameters params;
     if (config.policy == RegistrationPolicy::SamplingAwareCandidate) {

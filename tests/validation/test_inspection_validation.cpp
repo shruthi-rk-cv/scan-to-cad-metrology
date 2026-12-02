@@ -198,6 +198,8 @@ TEST_F(InspectionValidationTest, PublishedArtifactsOfEveryCaseAreMutuallyConsist
         }
     }
     fs::remove_all(root);
+    // Reported as skipped (visible in the CTest log) only after every other check ran.
+    if (!python) GTEST_SKIP() << "cross-artifact checker NOT RUN: python3 is not available";
 }
 
 TEST_F(InspectionValidationTest, RepeatedRunsGiveIdenticalArtifacts) {

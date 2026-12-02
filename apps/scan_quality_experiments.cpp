@@ -27,7 +27,8 @@ namespace {
 bool write_text(const std::filesystem::path& p, const std::string& text) {
     std::ofstream f(p, std::ios::binary);
     f << text;
-    return static_cast<bool>(f);
+    f.close();  // a buffered write error surfaces only on flush
+    return !f.fail();
 }
 }  // namespace
 

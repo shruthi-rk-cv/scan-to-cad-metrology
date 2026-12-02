@@ -212,29 +212,6 @@ TEST_F(HeatmapTest, WriteIsDeterministicAndPreservesExistingDestinationOnFailure
     }
 }
 
-// SPEC §3.2, §10.4, §12: the production deviation and report sources include
-// no sim header, no validation header and no Open3D header.
-TEST(ReportStructure, ProductionSourcesAreIndependentOfSimAndOpen3D) {
-    std::size_t scanned = 0;
-    for (const char* dir : {"src/report", "include/report", "src/deviation", "include/deviation"}) {
-        for (const auto& e : fs::directory_iterator(fs::path(SCAN_TO_CAD_SOURCE_DIR) / dir)) {
-            std::ifstream in(e.path());
-            std::string line;
-            while (std::getline(in, line)) {
-                if (line.rfind("#include", 0) != 0) {
-                    continue;
-                }
-                EXPECT_EQ(line.find("sim/"), std::string::npos) << e.path() << ": " << line;
-                EXPECT_EQ(line.find("validation/"), std::string::npos) << e.path() << ": " << line;
-                EXPECT_EQ(line.find("open3d"), std::string::npos) << e.path() << ": " << line;
-                EXPECT_EQ(line.find("ground_truth"), std::string::npos) << e.path() << ": " << line;
-            }
-            ++scanned;
-        }
-    }
-    EXPECT_GE(scanned, 10u);
-}
-
 TEST_F(HeatmapTest, RoiOmissionAccountingWithInspectionResults) {
     // Points 1 and 7 of mixed_points() have their closest CAD point outside the ROI.
     Pipeline p(cube8(), mixed_points(), band(1.0, 1.0));

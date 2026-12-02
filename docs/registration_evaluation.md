@@ -95,6 +95,13 @@ The 138 runs were executed once on an uncommitted working tree based on commit `
 (`code_revision` column); the plans and the frozen configuration are those of the retained
 benchmark. Counts are small and descriptive; no statistical significance is claimed.
 
+Reproducibility limitation: the working-tree differences of that execution relative to `78773e5` were
+not recorded, and the raw `results/` directories are git-ignored and not part of the repository. The
+tables in this document are the retained record. A new run of the same sets from the current commit
+uses the same plans, seeds and frozen configuration but records its own `code_revision`; it is a
+repetition, and the 138 runs are not claimed to be exactly reconstructible from the repository. The
+benchmark script records the revision as `unknown` when git is unavailable.
+
 The screening rule for a cell was fixed before the boundary runs: 6 of 6 geometric successes and
 no incorrect acceptance. Intended cells are noise 0.005 and 0.03 mm, 1 percent outliers, support
 face removed, 24000 points and the intended combination (0.03 mm, 1 percent, support face).

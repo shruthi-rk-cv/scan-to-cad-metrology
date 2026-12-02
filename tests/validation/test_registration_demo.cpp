@@ -250,31 +250,4 @@ TEST(RegistrationDemoReproducibility, SameBuildGivesByteIdenticalArtifacts) {
     EXPECT_EQ(a[0].summary_json, b[0].summary_json);
 }
 
-TEST(RegistrationDemoIsolation, EstimatorAndExportSourcesDoNotReferenceSimulation) {
-    // SPEC §10.4: registration and the export library must not include sim
-    // headers or refer to simulator-owned records.
-    const fs::path src(SCAN_TO_CAD_SOURCE_DIR);
-    std::size_t scanned = 0;
-    for (const char* dir : {"include/registration", "src/registration",
-                            "include/validation/icp_export.hpp",
-                            "src/validation/icp_export.cpp"}) {
-        std::vector<fs::path> files;
-        if (fs::is_directory(src / dir)) {
-            for (const auto& e : fs::recursive_directory_iterator(src / dir))
-                if (e.is_regular_file()) files.push_back(e.path());
-        } else {
-            files.push_back(src / dir);
-        }
-        for (const fs::path& f : files) {
-            const std::string text = read_file(f);
-            ++scanned;
-            EXPECT_FALSE(contains(text, "#include \"sim/")) << f;
-            EXPECT_FALSE(contains(text, "T_scan_to_cad_true_")) << f;
-            EXPECT_FALSE(contains(text, "ground_truth.csv")) << f;
-            EXPECT_FALSE(contains(text, "simulation_manifest")) << f;
-        }
-    }
-    EXPECT_GE(scanned, 8u);
-}
-
 }  // namespace

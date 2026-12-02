@@ -42,7 +42,8 @@ bool write_csv(const fs::path& p, const std::vector<Row>& rows) {
     }
     std::ofstream f(p, std::ios::binary);
     f << text;
-    return static_cast<bool>(f);
+    f.close();  // a buffered write error surfaces only on flush
+    return !f.fail();
 }
 
 struct Outputs {
@@ -170,7 +171,8 @@ int main(int argc, char** argv) {
     {
         std::ofstream f(out_dir / "experiment_config.json", std::ios::binary);
         f << serialize_metrology_config(SCAN_TO_CAD_OPEN3D_VERSION);
-        ok = ok && static_cast<bool>(f);
+        f.close();  // a buffered write error surfaces only on flush
+        ok = ok && !f.fail();
     }
     if (!ok) {
         std::cerr << "cannot write the outputs below " << out_dir << "\n";
