@@ -77,7 +77,7 @@ policy results and details: [package inspection demonstration](docs/package_insp
 
 | Verified result | Value |
 |---|---|
-| Release test run | **745** GoogleTest cases passed, 0 failed, 0 skipped |
+| Test run (latest, commit `057db0e`) | **749** GoogleTest cases passed in each of the default and Release configurations, 0 failed, 0 skipped |
 | CTest targets | **15 of 15** passed in both the default and the Release configuration |
 | Inspection runtime | **4.57 s** median (range 4.29–4.57 s), 36000 scan points |
 | Peak resident memory | about **74 MiB** (75560 KiB) |
@@ -85,8 +85,8 @@ policy results and details: [package inspection demonstration](docs/package_insp
 The runtime and memory figures apply to **synthetic package case A** through `inspect`, in the
 Release build on one tested CPU configuration (WSL2 Linux, 16 logical CPUs, about 7.6 GiB RAM) with
 `OMP_NUM_THREADS=1`: median of three measured runs after one warm-up. They are not throughput,
-scalability, real-time or production claims. The 745-case count is from the Release run; the default
-build's case-level tally was not enumerated separately. Record:
+scalability, real-time or production claims. The test counts are from the latest incremental-build
+verification; the runtime and memory figures are from the earlier clean Release build. Record:
 [final system verification](docs/final_system_verification.md).
 
 ## Inspection workflow
@@ -202,8 +202,10 @@ cmake --build build-release -j4
 ```
 
 Without `CMAKE_BUILD_TYPE` the build has no optimization flags and `manifest.json` records
-`build_type` as `null`. Both verified configurations built without compiler warnings under the tested
-GCC configuration; build times are in [final system verification](docs/final_system_verification.md).
+`build_type` as `null`. The historical clean builds reported zero warnings under their original
+compiler flags. A later stricter warning assessment found 14 warnings: one genuine test lifetime
+defect was corrected and 13 non-blocking warnings were retained. Build times and the warning history
+are in [final system verification](docs/final_system_verification.md).
 
 **Quick start.** The demonstration scans are generated, not tracked (`results/` is git-ignored). From
 the repository root, generate the seven cases, then inspect two of them. The script runs

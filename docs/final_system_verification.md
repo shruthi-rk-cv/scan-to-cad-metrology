@@ -1,8 +1,9 @@
 # Final system verification
 
-Date of verification: 2026-12-02. SPEC.md is authoritative; this document records the result of
-verifying the committed application against it and references the existing evidence instead of
-repeating it. All evidence is synthetic (SPEC §16); nothing here is a physical-scanner accuracy
+Date of the clean-build verification: 2026-12-02 (sections 1 to 12, historical, at `24ca5b9` plus the
+corrections noted in section 3). A later release-candidate verification at `057db0e` is recorded in
+section 13. SPEC.md is authoritative; this document records the result of verifying the committed
+application against it and references the existing evidence instead of repeating it. All evidence is synthetic (SPEC §16); nothing here is a physical-scanner accuracy
 statement, a real-time claim or an industrial throughput qualification.
 
 ## 1. Repository baseline
@@ -33,7 +34,7 @@ ctest --output-on-failure                                                       
 
 ## 3. Clean build results
 
-| Configuration | Configure exit | Build exit | Compiler warnings | Build time (`-j4`) |
+| Configuration | Configure exit | Build exit | Compiler warnings (original flags) | Build time (`-j4`) |
 |---|---|---|---|---|
 | default (no build type) | 0 | 0 | 0 | 168.6 s |
 | Release (`-O3 -DNDEBUG`) | 0 | 0 | 0 | 238.3 s |
@@ -205,3 +206,58 @@ unoptimized and an optimized build.
   were not audited beyond `cross`.
 - Fixture-tolerance documentation (SPEC §22 item 2) and a build with the simulator excluded
   (item 9) were not re-verified in this pass.
+
+## 13. Release-candidate verification at `057db0e` (2026-12-03)
+
+Verification only; no source, test, configuration or documentation change was made during it. It
+follows the HTML report presentation commit and is **separate from the historical clean-build
+results above**, which are retained unchanged, including the performance measurements of section 7.
+
+**Builds.** The existing `build` (default) and `build-release` directories were reconfigured and
+rebuilt incrementally (`-j4`, exit 0), so only the changed report sources were recompiled; these are
+not clean builds. No warnings were emitted in the recompiled sources. **Warning history:** the
+historical clean builds reported zero warnings under their original flags; a subsequent stricter
+warning assessment identified 14 warnings, of which one genuine test lifetime defect was corrected
+and 13 non-blocking warnings were retained. The incremental builds do not re-audit those 13.
+
+| | default | Release |
+|---|---|---|
+| CTest targets passed | 15 of 15 | 15 of 15 |
+| GoogleTest cases | 749 passed, 0 failed, 0 skipped | 749 passed, 0 failed, 0 skipped |
+| Total test time (`OMP_NUM_THREADS=1`) | 135.0 s | 12.2 s |
+
+The case count is 745 (section 4) plus four report tests. Runtimes are lower than in section 4
+because the targets ran serially on an otherwise idle machine; this was not investigated further.
+
+**Production commands** (Release binary, `OMP_NUM_THREADS=1`, `scripts/run_inspect_reproducibility.sh`):
+case A exit 0, PASS, `SUCCESS`, 36000 = 0 + 13634 + 22366; case C exit 3, FAIL, `SUCCESS`,
+36000 = 0 + 13630 + 22370; case E exit 5, no verdict (`null`), `NO_FEATURE_CORRESPONDENCES`. All six
+`check_inspection_artifacts.py` checks (three cases, two runs each) passed, input hashes and
+manifests were consistent, and the artifacts of the two runs were byte-identical for each case
+(5, 5 and 3 files). This holds for these cases, this machine and binary, under single-thread
+conditions only.
+
+**HTML contract.** `report.html` carries no embedded JSON and no `data-*` attributes, but it is not
+free-form: `scripts/check_inspection_artifacts.py` consumes existing element IDs and their exact text
+values, including values held in `hidden` elements, and compares them with `result.json` (for example
+`verdict`, `registration-succeeded`, `deviation-mode`, ledger counts, coverage and link targets).
+These IDs and values form the machine-checked HTML contract.
+
+**Manifest `deviation_mode`.** `manifest.json` records `deviation_mode` (`mode`, `reasons`,
+`topology_prerequisites_met`, `sign_verification`) from the decision made by
+`select_deviation_mode` when the CAD reference is loaded (`src/cli/inspection_workflow.cpp`), which
+uses mesh validation and probe checks on the CAD mesh alone; the field is documented as a "CAD fact,
+independent of registration" (`include/report/inspection_manifest.hpp`). It therefore describes CAD
+eligibility, not a completed deviation measurement. For case E it reads `SIGNED` / `PASS` while
+`result.json` has no deviation mode and the report states deviation mode `UNAVAILABLE`, because no
+measurement was made.
+
+**Not established.** No suitable pre-HTML production artifacts were available (the only other
+production output, `results/html_check_caseC`, was generated with the new report code, and
+demonstration-harness outputs are not equivalent), and no historical commit was rebuilt. Byte
+equivalence of `result.json`, `deviations.csv`, `heatmap.ply` and `manifest.json` before and after
+the HTML change is therefore **not established**; the change is confined to
+`src/report/inspection_report.cpp` and its test. The remote state of `origin/main` was not freshly
+verified. All limitations of section 12 remain in force, including the synthetic validation scope, the
+absence of physical metrology qualification, the multi-thread variation, and the acceptance gaps for
+fixture-tolerance documentation (SPEC §22 item 2) and a build with the simulator excluded (item 9).
