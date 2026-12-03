@@ -177,7 +177,7 @@ error, 3 FAIL, 4 INSUFFICIENT COVERAGE, 5 registration failure, 6 internal error
 `docs/validation_summary.md` indexes: `registration_evaluation.md`, `deviation_validation.md`,
 `inspection_validation.md`, `scan_quality_validation.md`, `registration_metrology_validation.md`,
 `package_inspection_demo.md` and `package_policy_evaluation.md` (the earlier registration demonstration
-executables are described in `registration_evaluation.md`, section 11). None of these experiments was
+executable is described in `registration_evaluation.md`, section 11). None of these experiments was
 re-run for this verification.
 
 ## 11. Verified capabilities

@@ -22,6 +22,8 @@ namespace {
 
 // Mathematical constants, not tunable parameters.
 constexpr double kPi = 3.14159265358979323846;
+// Floating-point safeguard: every non-negative integer below 2^53 is exactly
+// representable as a double; used to bound the outlier-count arithmetic.
 constexpr double kTwoPow53 = 9007199254740992.0;  // 2^53
 
 bool transform_is_finite(const RigidTransform& T) {

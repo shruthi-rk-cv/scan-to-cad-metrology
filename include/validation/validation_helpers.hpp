@@ -6,8 +6,9 @@
 //
 //  * make_baseline_auto_parameters: the declared baseline configuration of the
 //    integrated global-to-local registration validation, extracted unchanged
-//    from auto_registration_validation.cpp so that every validation driver
-//    uses one definition (no configuration drift). Coarse configuration 'A'
+//    from the former auto_registration_validation utility (removed; Git
+//    history, commit 17bd4de) so that every validation driver uses one
+//    definition (no configuration drift). Coarse configuration 'A'
 //    keeps the 1.5 mm coarse RMSE bound; 'B' is the exploratory 3.0 mm
 //    configuration, equal to the coarse evaluation distance and therefore
 //    non-restrictive by construction.

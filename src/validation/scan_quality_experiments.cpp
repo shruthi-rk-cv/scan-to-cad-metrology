@@ -24,6 +24,8 @@ namespace {
 
 constexpr double kC = 100.0;  // SPEC §15.1 multiplier
 constexpr double kEps = std::numeric_limits<double>::epsilon();
+// Fixture geometry of the 40 x 25 x 10 mm box: top face 40 * 25 and total
+// surface 2 * (40 * 25 + 40 * 10 + 25 * 10).
 constexpr double kTopFaceAreaMm2 = 1000.0;
 constexpr double kBoxAreaMm2 = 3300.0;
 constexpr double kGaussianRatio = 2.5;  // R / sigma of the existing fixture
@@ -298,6 +300,8 @@ Status run_experiment(const ExperimentContext& ctx, const CellSpec& cell_spec, i
         d.centre_face = 3;
         d.centre_barycentric = Barycentric{0.25, 0.25, 0.5};
         d.support_radius_mm = cell_spec.support_radius_mm;
+        // Experimental setting: patch-membership criteria for the defect patch (see
+        // include/sim/defect_injection.hpp); not a manufacturing tolerance (SPEC §12).
         d.coplanarity_angle_tolerance_rad = 1e-6;
         d.coplanarity_distance_tolerance_mm = 1e-9;
         d.amplitude_mm = cell_spec.amplitude_mm;

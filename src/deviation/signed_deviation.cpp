@@ -115,6 +115,9 @@ bool verify_sign_convention(const TriangleMesh& mesh,
                       std::to_string(id) + " is not finite and positive";
             return false;
         }
+        // Geometric parameter of the sign verification: the probe offset is half
+        // the distance r from the triangle centroid to the nearest other
+        // triangle, so the probe is not closer to any other face than to this one.
         const double h = 0.5 * r;
         const Eigen::Vector3d p_out = c + h * (*n);
         const Eigen::Vector3d p_in = c - h * (*n);

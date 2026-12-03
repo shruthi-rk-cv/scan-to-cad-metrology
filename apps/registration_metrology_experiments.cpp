@@ -15,9 +15,12 @@
 // deterministic; *_timing.csv files are not. Validation only; not an inspection
 // command.
 
+#include <charconv>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 
 #include "validation/registration_metrology_experiments.hpp"
@@ -106,6 +109,18 @@ Status do_runtime(const ExperimentContext& box, std::size_t n, Outputs& o) {
     return Status::ok();
 }
 
+// Strict decimal parse of an unsigned integer: digits only (no sign, whitespace
+// or trailing text) and no overflow of std::size_t.
+bool parse_size(const std::string& text, std::size_t& out) {
+    if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) return false;
+    unsigned long long value = 0;
+    const auto r = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (r.ec != std::errc{} || r.ptr != text.data() + text.size()) return false;
+    if (value > std::numeric_limits<std::size_t>::max()) return false;
+    out = static_cast<std::size_t>(value);
+    return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -121,7 +136,13 @@ int main(int argc, char** argv) {
     for (int i = 3; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--fixtures" && i + 1 < argc) fixtures = argv[++i];
-        else if (a == "--size" && i + 1 < argc) size = static_cast<std::size_t>(std::stoull(argv[++i]));
+        else if (a == "--size" && i + 1 < argc) {
+            const std::string v = argv[++i];
+            if (!parse_size(v, size)) {
+                std::cerr << "invalid --size value (expected a non-negative integer): " << v << "\n";
+                return 2;
+            }
+        }
         else {
             std::cerr << "unknown argument: " << a << "\n";
             return 2;

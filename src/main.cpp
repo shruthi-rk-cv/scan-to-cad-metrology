@@ -8,7 +8,11 @@
 //   scan-to-cad-metrology --help | -h
 //
 // The last form without a subcommand is the legacy CAD reference-surface
-// export; all five of its arguments are required and no value has a default.
+// export: it loads and validates the STL with the declared unit, samples its
+// surface (area-weighted, explicit count and seed) and writes the points as
+// PLY (cli/reference_surface.hpp). It performs no registration, deviation or
+// tolerance evaluation. All five of its arguments are required and no value
+// has a default.
 // Exit codes of the legacy export: 0 success, 1 workflow failure (load,
 // validation, sampling or write), 2 usage error. The exit codes of `inspect`
 // and `simulate` are those of cli/exit_codes.hpp.

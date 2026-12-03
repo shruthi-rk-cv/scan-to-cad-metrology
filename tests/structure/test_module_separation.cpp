@@ -129,6 +129,20 @@ TEST(ModuleSeparation, ProductionInspectionSourcesIncludeNoSimulatorValidationOp
                 11});
 }
 
+TEST(ModuleSeparation, LocalRegistrationAdapterHeaderIsOpen3dFreeAndItsSourceIsTheInclusionPoint) {
+    // The adapter header exposes Eigen types and plain arrays only; the adapter
+    // implementation is the one file of the ICP backend that includes Open3D
+    // (SPEC §3.2). The remaining registration sources are covered by the rules above.
+    check_rule({{"include/adapters/local_registration.hpp"},
+                {"open3d", "sim/"},
+                {"simulation/", "T_scan_to_cad_true", "T_cad_to_scan_true"},
+                1});
+    const std::string adapter =
+        read_text(fs::path(SCAN_TO_CAD_SOURCE_DIR) / "adapters" / "local_registration.cpp");
+    ASSERT_FALSE(adapter.empty());
+    EXPECT_NE(adapter.find("#include <open3d/"), std::string::npos);
+}
+
 TEST(ModuleSeparation, ProductionInspectionLibrariesLinkNoSimulatorOrValidationTarget) {
     // The link sets recorded in CMakeLists.txt (SPEC §10.4, §22 item 9): the
     // workflow and the command libraries depend on no sim and no validation target.

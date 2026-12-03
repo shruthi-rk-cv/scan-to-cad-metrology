@@ -37,10 +37,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <functional>
 #include <iostream>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <sstream>
@@ -1437,31 +1435,6 @@ TEST(IcpOpen3dTest, RepeatedRunsAreRepeatableInTheSameBuild) {
             EXPECT_LE(diff, kC * kEps * c.scale_mm);
         }
     }
-}
-
-std::string read_file(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-TEST(IcpOpen3dTest, InspectionPathSourcesDoNotIncludeOpen3dSimOrGroundTruth) {
-    const std::string root = std::string(SCAN_TO_CAD_FIXTURE_DIR) + "/../..";
-    for (const char* rel : {"/include/registration/icp_open3d.hpp",
-                            "/src/registration/icp_open3d.cpp",
-                            "/src/registration/icp_internal.hpp",
-                            "/include/adapters/local_registration.hpp"}) {
-        SCOPED_TRACE(rel);
-        const std::string text = read_file(root + rel);
-        ASSERT_FALSE(text.empty());
-        EXPECT_EQ(text.find("#include <open3d"), std::string::npos);
-        EXPECT_EQ(text.find("#include \"sim/"), std::string::npos);
-        EXPECT_EQ(text.find("simulation/"), std::string::npos);
-        EXPECT_EQ(text.find("T_scan_to_cad_true"), std::string::npos);
-        EXPECT_EQ(text.find("T_cad_to_scan_true"), std::string::npos);
-    }
-    // The adapter implementation is the only file here that includes Open3D.
-    const std::string adapter = read_file(root + "/adapters/local_registration.cpp");
-    EXPECT_NE(adapter.find("#include <open3d/"), std::string::npos);
 }
 
 // ============================================================================

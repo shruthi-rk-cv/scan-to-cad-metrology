@@ -134,6 +134,8 @@ struct BoxFeature {
 };
 
 BoxFeature box_feature(const Vector3d& p) {
+    // Positional allowance (mm) for classifying a point against the box planes;
+    // the magnitude is a chosen allowance, not derived (not a manufacturing tolerance).
     constexpr double tol = 1e-9;
     int outside = 0, out_axis = -1, out_side = 0;
     for (int a = 0; a < 3; ++a) {
@@ -212,6 +214,7 @@ Status box_placement(const TriangleMesh& mesh, DefectPlacement& out) {
     out.bary = Barycentric{0.25, 0.25, 0.5};
     Status s = point_from_barycentric(mesh, out.face, out.bary, out.centre);
     if (!s.is_ok()) return s;
+    // Reproduction check (mm) that the placement yields the declared defect centre.
     if ((out.centre - kBoxDefectCentre).norm() > 1e-9) {
         return Status::error("box defect centre is not (10, 12.5, 10) mm");
     }
@@ -226,6 +229,7 @@ Status lprism_placement(const TriangleMesh& mesh, DefectPlacement& out) {
         const auto& tri = mesh.triangle(f);
         const Vector3d v0 = mesh.vertex_mm(tri[0]), v1 = mesh.vertex_mm(tri[1]),
                        v2 = mesh.vertex_mm(tri[2]);
+        // Top-face test (mm): all three vertices lie on the plane z = 10.
         if (std::fabs(v0.z() - 10.0) > 1e-9 || std::fabs(v1.z() - 10.0) > 1e-9 ||
             std::fabs(v2.z() - 10.0) > 1e-9) {
             continue;
@@ -234,14 +238,17 @@ Status lprism_placement(const TriangleMesh& mesh, DefectPlacement& out) {
         A.col(0) = v1 - v0;
         A.col(1) = v2 - v0;
         A.col(2) = Vector3d::UnitZ();
+        // Skips a near-singular system (triangle plane containing the z direction).
         if (std::fabs(A.determinant()) < 1e-12) continue;
         const Vector3d x = A.inverse() * (target - v0);
         const double u = x[0], v = x[1], w = 1.0 - u - v;
+        // Dimensionless margin: the defect centre must lie strictly inside the triangle.
         if (u > 1e-6 && v > 1e-6 && w > 1e-6) {
             out.face = f;
             out.bary = Barycentric{u, v, w};
             Status s = point_from_barycentric(mesh, f, out.bary, out.centre);
             if (!s.is_ok()) return s;
+            // Reproduction check (mm) that the barycentric placement returns the target.
             if ((out.centre - target).norm() > 1e-9) {
                 return Status::error("L-prism defect centre does not reproduce the target");
             }
@@ -256,6 +263,8 @@ DefectSpec make_spec(const DefectCondition& c, const DefectPlacement& pl) {
     d.centre_face = pl.face;
     d.centre_barycentric = pl.bary;
     d.support_radius_mm = c.support_radius_mm;
+    // Experimental setting: patch-membership criteria for the defect patch (see
+    // include/sim/defect_injection.hpp); not a manufacturing tolerance (SPEC §12).
     d.coplanarity_angle_tolerance_rad = 1e-6;
     d.coplanarity_distance_tolerance_mm = 1e-9;
     d.amplitude_mm = c.amplitude_mm;
@@ -378,6 +387,7 @@ Status perturbation_transform(const Perturbation& p, RigidTransform& out) {
     }
     Matrix3d R = Matrix3d::Identity();
     if (p.angle_rad != 0.0) {
+        // Floating-point safeguard: unit-norm check of the supplied rotation axis.
         if (std::fabs(p.axis.norm() - 1.0) > 1e-12) return Status::error("axis is not a unit vector");
         R = Eigen::AngleAxisd(p.angle_rad, p.axis).toRotationMatrix();
     }
@@ -1074,6 +1084,7 @@ Status run_auto_attempt(const AutoContexts& ctxs, int fixture, int condition, in
     tc.theta_max_rad = kIntendedPoseThetaMaxRad;
     tc.t_max_mm = kIntendedPoseTranslationMaxMm;
     tc.max_rotation_attempts = 1000;
+    // Numerical integrity bound of the accepted transform (SPEC §16.4).
     tc.rotation_tolerance = 1e-12;
     SampledTransform pose;
     Status s = sample_rigid_transform(tc, pose);

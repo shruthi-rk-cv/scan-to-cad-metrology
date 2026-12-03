@@ -11,8 +11,10 @@
 // rotation 0.35 rad about (1, 2, 3)/sqrt(14), translation (30, -20, 12) mm;
 // T_scan_to_cad_true = its inverse. Ground truth is used by the TEST only,
 // after the pipeline returns; the pipeline receives the two clouds and the
-// configuration. Configuration: the declared configuration of the validation
-// driver (src/validation/auto_registration_validation.cpp), RANSAC seed 101.
+// configuration. Configuration: make_params below, RANSAC seed 101. The
+// observations below were first recorded by the former
+// auto_registration_validation driver, which has been removed and is available
+// in Git history (commit 17bd4de).
 //
 // Fixture-specific accuracy criteria (SPEC §15.1; regression criteria, not
 // manufacturing tolerances, SPEC §12). h = sqrt(area / 6000) = 0.674 mm,

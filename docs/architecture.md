@@ -30,7 +30,7 @@ flowchart LR
   end
 
   MAIN["scan-to-cad-metrology<br/>src/main.cpp command dispatch"]
-  REFX["Reference-surface export<br/>legacy form without subcommand"]
+  REFX["Reference-surface export<br/>legacy form without subcommand:<br/>CAD surface samples to PLY only"]
 
   subgraph OP["Operational inspection path: no sim, validation or ground-truth dependency"]
     INSPECT["inspect command<br/>arguments, configuration loader,<br/>provenance, manifest input"]
@@ -141,8 +141,7 @@ flowchart LR
   libraries it links. Synthetic generation (`simulate`, `sim`) and the evaluation executables
   (`registration_demo`, `registration_benchmark`, `deviation_validation`, `inspection_validation`,
   `scan_quality_experiments`, `registration_metrology_experiments`, `package_demo`,
-  `package_policy_evaluation`, and the earlier `auto_registration_validation`, a superseded demonstration described in
-  `docs/registration_evaluation.md` section 11) are separate targets. The package demonstration additionally keeps its operational step
+  `package_policy_evaluation`) are separate targets. The package demonstration additionally keeps its operational step
   (`package_demo_inspection.cpp`, no simulator header) apart from its scenario harness
   (`package_demo_scenarios.cpp`, which owns the simulator and the truth).
 

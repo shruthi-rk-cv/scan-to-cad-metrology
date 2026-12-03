@@ -5,6 +5,7 @@
 ![Eigen](https://img.shields.io/badge/Eigen-3-1F8FA8)
 ![CMake](https://img.shields.io/badge/CMake-%E2%89%A5%203.18-064F8C?logo=cmake&logoColor=white)
 ![GoogleTest](https://img.shields.io/badge/GoogleTest-CTest-4C6A8A)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Dimensional inspection compares a measured surface with its nominal CAD geometry. This project does
 it with **classical 3D computer vision and geometric inspection** in **C++17**: a point-cloud scan is
@@ -299,3 +300,9 @@ out-of-tolerance, query-failed or indeterminate evaluated point blocks PASS.
 | [Package demonstration](docs/package_inspection_demo.md) and [policy evaluation](docs/package_policy_evaluation.md) | Seven-case demonstration and candidate acceptance policy |
 | [Registration evaluation](docs/registration_evaluation.md) and [registration-metrology experiments](docs/registration_metrology_validation.md) | Automatic registration, comparative ICP, alignment sensitivity and ICP defect absorption |
 | [Deviation](docs/deviation_validation.md), [inspection](docs/inspection_validation.md) and [scan-quality](docs/scan_quality_validation.md) validation | Deviation accuracy, verdict fixtures, noise, outliers, density and coverage |
+
+## License
+
+The original source code, tests, scripts and documentation of this project are released under the
+[MIT License](LICENSE). Open3D, Eigen and GoogleTest are external build dependencies. They are not
+distributed in this repository and remain under their own licenses.

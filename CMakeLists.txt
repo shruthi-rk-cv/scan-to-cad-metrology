@@ -308,19 +308,6 @@ target_compile_definitions(registration_demo_tests PRIVATE
 add_test(NAME registration_demo_tests COMMAND registration_demo_tests)
 set_tests_properties(registration_demo_tests PROPERTIES LABELS "unit;integration")
 
-# Integrated global-to-local registration validation driver. Validation code:
-# it may depend on ground truth (SPEC §10.4); the pipeline it calls receives
-# none of it. Nothing in the inspection path links this library.
-add_library(scan_to_cad_auto_registration_validation STATIC
-    src/validation/auto_registration_validation.cpp)
-target_link_libraries(scan_to_cad_auto_registration_validation
-    PUBLIC scan_to_cad_validation_export scan_to_cad_registration scan_to_cad_io
-           scan_to_cad_cad scan_to_cad_core)
-
-add_executable(auto_registration_validation apps/auto_registration_validation.cpp)
-target_link_libraries(auto_registration_validation
-    PRIVATE scan_to_cad_auto_registration_validation)
-
 # Registration robustness and comparison benchmark (SPEC §14, §16). Validation
 # code: it may depend on sim and on ground truth (SPEC §10.4); the registration
 # components it calls receive only the two clouds, the configuration and, for
@@ -475,21 +462,21 @@ target_compile_definitions(package_demo PRIVATE
 add_executable(package_policy_evaluation apps/package_policy_evaluation.cpp)
 target_link_libraries(package_policy_evaluation PRIVATE scan_to_cad_package_demo)
 
-add_executable(deviation_validation_tests
+add_executable(validation_workflow_tests
     tests/validation/test_deviation_validation.cpp
     tests/validation/test_inspection_validation.cpp
     tests/validation/test_scan_quality_experiments.cpp
     tests/validation/test_registration_metrology_experiments.cpp
     tests/validation/test_package_demo.cpp
     tests/validation/test_inspection_workflow.cpp)
-target_link_libraries(deviation_validation_tests PRIVATE
+target_link_libraries(validation_workflow_tests PRIVATE
     scan_to_cad_package_demo scan_to_cad_deviation_validation scan_to_cad_inspect_cli
     GTest::gtest_main)
-target_compile_definitions(deviation_validation_tests PRIVATE
+target_compile_definitions(validation_workflow_tests PRIVATE
     SCAN_TO_CAD_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fixtures"
     SCAN_TO_CAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
-add_test(NAME deviation_validation_tests COMMAND deviation_validation_tests)
-set_tests_properties(deviation_validation_tests PROPERTIES
+add_test(NAME validation_workflow_tests COMMAND validation_workflow_tests)
+set_tests_properties(validation_workflow_tests PROPERTIES
     LABELS "unit;integration;validation"
     ENVIRONMENT "OMP_NUM_THREADS=1")

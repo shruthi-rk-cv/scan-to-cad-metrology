@@ -317,18 +317,22 @@ cells), so the planned independent qualification was not run, no operating envel
 and the criteria were not changed. The qualification-specific plan and its configuration were
 removed from the benchmark; the reusable benchmark infrastructure is retained.
 
-## 11. Earlier demonstration executables
+## 11. Earlier demonstration executable
 
-Two validation executables predate the benchmark. Both are validation code: they may use `sim` and
-ground truth (SPEC §10.4), they are not part of the inspection path, and the registration
-components they call receive only the two clouds, an initial transform where applicable and the
-explicit configuration. Neither makes an operating-envelope claim, and the benchmark of sections 5
-to 8 supersedes both for evaluation purposes.
+`registration_demo` predates the benchmark. It is validation code: it may use `sim` and ground
+truth (SPEC §10.4), it is not part of the inspection path, and the registration components it calls
+receive only the two clouds, an initial transform and the explicit configuration. It makes no
+operating-envelope claim, and the benchmark of sections 5 to 8 supersedes it for evaluation
+purposes. It is built and covered by a CTest target (`registration_demo_tests`); the reproduction
+command below is supported.
 
-| Executable | Status in the current repository |
-|---|---|
-| `registration_demo` | Built and covered by a CTest target (`registration_demo_tests`); the reproduction command below is supported |
-| `auto_registration_validation` | **Superseded.** Its command in section 11.2 is a historical reproduction record, not the supported evaluation entry point (the benchmark of section 8 is) |
+A second utility, `auto_registration_validation` (integrated FPFH, RANSAC and local-ICP validation
+on one L-prism sample pair), has been removed from the repository. The registration benchmark
+supersedes it. Its source, driver script and a record of its command remain available in Git
+history at commit `17bd4de`. Its shared helpers, including the declared baseline configuration, were
+extracted unchanged into `validation_helpers`, which the registration benchmark (including the
+frozen configuration of section 3) and the package tests use. The reproducible entry point for
+automatic registration evaluation is the benchmark of section 8.
 
 ### 11.1 `registration_demo` (current)
 
@@ -347,28 +351,3 @@ scripts/run_registration_demo.sh [build/registration_demo] [results/registration
 The script runs the demonstration twice (second run into `<root>_repeat`) and compares every
 artifact byte for byte. The output root must not exist. Unit coverage:
 `tests/validation/test_registration_demo.cpp` (CTest target `registration_demo_tests`).
-
-### 11.2 `auto_registration_validation` (superseded)
-
-Integrated global-to-local registration (FPFH, RANSAC, then Eigen, Open3D point-to-point or Open3D
-point-to-plane ICP) on one L-prism sample pair, RANSAC seeds 101 to 110, two coarse-RMSE
-configurations (A and B). The declared configuration and the acceptance criteria are written at
-the head of `src/validation/auto_registration_validation.cpp` and were not adjusted after
-observation. The result is a set of observations on one fixture, not a robustness benchmark and
-not a success-rate claim (SPEC §8.6, §16.1, §22 item 13). It writes `summary.txt`, `per_run.csv`
-and PLY clouds per seed, configuration and method. The raw outputs are git-ignored and are not
-retained in the repository; no table of its results is kept in the documentation, and the
-benchmark of this document is the retained evidence for automatic registration.
-
-Historical reproduction record:
-
-```
-scripts/run_auto_registration_validation.sh [build/auto_registration_validation] [results/auto_registration]
-```
-
-The output root must not exist and `OMP_NUM_THREADS=1` is set for the run only. The executable has
-no dedicated test target. Its declared baseline configuration and other shared helpers were
-extracted unchanged into `validation_helpers`, which the registration benchmark (including the
-frozen configuration of section 3) and the package tests also use; those helpers are not part of
-the utility. The reproducible entry point for automatic registration evaluation is the benchmark of
-section 8.

@@ -13,7 +13,8 @@ namespace scan_to_cad {
 
 namespace {
 
-// Rounding bound for the barycentric sum; see the header.
+// Floating-point safeguard: rounding bound for the barycentric sum (SPEC §13),
+// not a geometric or manufacturing tolerance; derivation in the header.
 constexpr double kSumBound = 4.0 * std::numeric_limits<double>::epsilon();
 
 Eigen::Vector3d combine(const TriangleMesh& mesh, std::size_t face,

@@ -267,7 +267,10 @@ TEST(PackageDemoCandidatePolicy, PoseClassesFollowTheDeclaredBudget) {
     EXPECT_EQ(pd::classify_pose_error(0.001, false), "GROSS");               // wrong corner
 }
 
-TEST(PackageDemoDataFlow, OperationalEntryPointReceivesOnlyCadScanAndConfiguration) {
+// Compile-time check: the static_assert statements below are the verification;
+// they fail the build, not the run. SUCCEED() only records that the test body,
+// which has no run-time assertion, was reached.
+TEST(PackageDemoDataFlow, OperationalEntryPointSignatureIsCheckedAtCompileTime) {
     static_assert(std::is_same_v<decltype(&pd::run_operational_inspection),
                                  Status (*)(const ExperimentContext&, const PointCloud&,
                                             const pd::OperationalConfig&,

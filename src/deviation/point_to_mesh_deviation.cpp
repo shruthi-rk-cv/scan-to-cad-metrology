@@ -20,6 +20,9 @@ double mesh_coordinate_scale_mm(const TriangleMesh& mesh) {
 
 double backend_consistency_tolerance_mm(double mesh_scale_mm,
                                         const Eigen::Vector3d& p_cad_mm) {
+    // Floating-point safeguard: engineering allowance for Float32 backend
+    // rounding (not a proven bound, not a manufacturing tolerance, SPEC §12);
+    // derivation in include/deviation/point_to_mesh_deviation.hpp.
     constexpr double kFactor = 16.0;
     const double eps_f32 =
         static_cast<double>(std::numeric_limits<float>::epsilon());

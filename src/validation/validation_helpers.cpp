@@ -1,6 +1,7 @@
-// Shared validation helpers, extracted unchanged from
-// auto_registration_validation.cpp. The declared baseline configuration is
-// documented at the head of that file.
+// Shared validation helpers, extracted unchanged from the former
+// auto_registration_validation utility (removed; available in Git history at
+// commit 17bd4de). The declared baseline configuration is documented in
+// include/validation/validation_helpers.hpp.
 
 #include "validation/validation_helpers.hpp"
 

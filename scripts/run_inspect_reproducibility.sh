@@ -8,6 +8,12 @@
 # the ledger identity, the failure-case artifact set, and that every artifact of
 # the two runs is byte-identical. The work directory (default under $TMPDIR) must
 # not exist. Ground truth is never read.
+#
+# External prerequisites (beyond the built binary and the demonstration inputs):
+#   bash 4 or later (associative arrays, process substitution), GNU coreutils
+#   (sha256sum, and GNU date for the fractional-second format %N), bc, cmp, sed,
+#   and python3 (standard library only). Non-GNU date (for example BSD or
+#   BusyBox) does not support %N and is not supported by this script.
 set -euo pipefail
 
 BIN="${1:-build/scan-to-cad-metrology}"

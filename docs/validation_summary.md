@@ -32,7 +32,7 @@ or builds are not combined into one figure.
 
 | Document | Content |
 |---|---|
-| [registration evaluation](registration_evaluation.md) | automatic registration (FPFH, RANSAC, trimmed ICP): nominal feasibility, comparative ICP, robustness screening, accuracy, runtime, failure mechanisms; the earlier `registration_demo` and `auto_registration_validation` executables (section 11) |
+| [registration evaluation](registration_evaluation.md) | automatic registration (FPFH, RANSAC, trimmed ICP): nominal feasibility, comparative ICP, robustness screening, accuracy, runtime, failure mechanisms; the earlier `registration_demo` executable (section 11) |
 | [deviation validation](deviation_validation.md) | deviation measurement against an analytic reference with the true alignment supplied |
 | [inspection validation](inspection_validation.md) | six controlled verdict fixtures (PASS, FAIL outward and inward, INSUFFICIENT COVERAGE, INCONCLUSIVE, registration failure) |
 | [scan-quality validation](scan_quality_validation.md) | 330 runs in 66 cells: noise, outliers, sampling density, defect size, coverage (true alignment supplied) |
@@ -47,6 +47,15 @@ or builds are not combined into one figure.
 | **Historical study configuration** | registration evaluation, scan-quality and registration-metrology studies | unoptimized (no build type) | Box and L-prism, frozen box parameters (voxel 3 mm). Timings are not representative of a Release build. |
 | **Package policies** | package demonstration and policy evaluation, run through validation executables | unoptimized | The *original* policy used a coarse inlier RMSE bound of 0.6 mm; the *candidate* policy replaces it with a sampling-aware final bound (section 6). The candidate was developed after the original policy rejected five of seven cases. |
 | **Final production configuration** | `inspect` command, [`package_demo_candidate.json`](../data/configs/package_demo_candidate.json) | default and Release | Command-level verification of cases A, C and E only (section 7). |
+
+**Fixture provenance.** The three CAD fixtures in `data/fixtures/` are original geometry created for this
+project; none is taken from an external source. `package_plcc_like_20x14x4.stl` is serialized by
+`serialize_package_stl` in `src/validation/package_demo_scenarios.cpp`, and a test checks the committed
+file against it. `package_box_40x25x10.stl` (vertices `(0,0,0)` to `(40,25,10)`) and
+`l_prism_40x25x10.stl` (hexagonal outline `(0,0), (40,0), (40,12), (18,12), (18,25), (0,25)`, height
+10 mm) were written during implementation by short Python scripts that are not kept in the repository;
+the generation is recorded in the local development session records. Re-running those scripts as
+recorded reproduces both committed files byte for byte.
 
 ## 3. Numerical and geometric correctness
 
@@ -367,7 +376,7 @@ already exists.
 | Semiconductor demonstration | `scripts/run_package_demo.sh build/package_demo results/package_demo_candidate candidate` | `original` selects the first policy; repeat and cross-artifact checks |
 | Candidate policy evaluation | `build/package_policy_evaluation stress\|package\|fixtures\|verify` | about 22, 16, 3 and 4 minutes; no script |
 | Production command check | `scripts/run_inspect_reproducibility.sh build-release/scan-to-cad-metrology` | cases A, C and E twice; needs the demonstration inputs |
-| Earlier demonstration | `scripts/run_registration_demo.sh build/registration_demo results/registration_demo` | current; the historical `auto_registration_validation` command is described in [registration evaluation](registration_evaluation.md), section 11, and is not a supported entry point |
+| Earlier demonstration | `scripts/run_registration_demo.sh build/registration_demo results/registration_demo` | current; the removed `auto_registration_validation` utility is noted in [registration evaluation](registration_evaluation.md), section 11 |
 
 ## 11. Figure generation
 

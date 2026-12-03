@@ -78,7 +78,8 @@ TEST(MetrologyTransforms, RotationCentreRepresentationIdentity) {
 }
 
 TEST(MetrologyTransforms, LeftPerturbationAndFirstOrderDisplacement) {
-    const Perturbation& p10 = alignment_perturbations()[9];  // P10: y 1 deg about the CAD origin
+    const auto alignment_set = alignment_perturbations();  // owned copy: p10 refers into it
+    const Perturbation& p10 = alignment_set[9];            // P10: y 1 deg about the CAD origin
     ASSERT_EQ(p10.id, "P10");
     RigidTransform delta, T_true, T_est;
     ASSERT_TRUE(perturbation_transform(p10, delta).is_ok());

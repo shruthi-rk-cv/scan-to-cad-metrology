@@ -77,6 +77,8 @@ std::vector<DefectSpec> make_defects(DefectKind kind) {
     s.centre_face = 3;
     s.centre_barycentric = Barycentric{0.25, 0.25, 0.5};
     s.support_radius_mm = 5.0;
+    // Experimental setting: patch-membership criteria for the defect patch (see
+    // include/sim/defect_injection.hpp); not a manufacturing tolerance (SPEC §12).
     s.coplanarity_angle_tolerance_rad = 1e-6;
     s.coplanarity_distance_tolerance_mm = 1e-9;
     if (kind == DefectKind::Bump) {
