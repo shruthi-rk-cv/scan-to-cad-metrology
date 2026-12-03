@@ -1179,6 +1179,20 @@ Status serialize_inspection_json(const InspectionReportModel& m, std::string& ou
 }
 
 // -------------------------------------------------------------------- HTML
+//
+// Presentation only. The HTML serializer reads the validated report model and
+// formats it for people; it computes nothing that reaches a decision, and the
+// JSON, CSV, PLY and manifest serializers do not use anything in this section.
+//
+// Machine-readable contract (consumed by scripts/check_inspection_artifacts.py
+// and the validation code): every element id, the exact text of each id'd
+// element (verdict, deviation mode, coverage status, boolean "true"/"false",
+// unformatted integer counts, exact configured limits), every artifact href and
+// the conditional artifact availability are unchanged. Human-readable wording
+// and rounded values are written to separate display elements; where the id'd
+// text differs from the display text, the id'd element is a `hidden` sibling of
+// the displayed value. Each id'd element carries `id` as its last attribute.
+// Rounded display values are never used for a decision.
 
 namespace {
 
@@ -1191,233 +1205,691 @@ std::string num(const std::optional<double>& v) {
     return v ? num(*v) : std::string();
 }
 
-// A value cell. `id` (may be null) is a stable hook for tests and readers.
-void cell(std::string& o, const std::string& value, const char* id = nullptr) {
-    o += "<td class=\"num\"";
-    if (id != nullptr && *id != '\0') {
-        o += std::string(" id=\"") + id + "\"";
+// Why a value is not shown. The model distinguishes these situations.
+enum class Absent { Unavailable, NotApplicable, NotConfigured };
+
+const char* absent_label(Absent a) {
+    switch (a) {
+        case Absent::Unavailable: return "unavailable";
+        case Absent::NotApplicable: return "not applicable";
+        case Absent::NotConfigured: return "not configured";
     }
-    o += ">";
-    if (value.empty()) {
-        o += "<span class=\"na\">unavailable</span>";
+    return "unavailable";
+}
+
+std::string absent_span(Absent a) {
+    return std::string("<span class=\"na\">") + absent_label(a) + "</span>";
+}
+
+std::string id_attr(const char* id) {
+    return (id != nullptr && *id != '\0') ? std::string(" id=\"") + id + "\"" : std::string();
+}
+
+const char* const kNbsp = "\xC2\xA0";
+
+// ---- display formatting (HTML only; never used for a decision)
+
+std::string fixed_str(double v, int decimals) {
+    std::array<char, 80> buf{};
+    const auto r =
+        std::to_chars(buf.data(), buf.data() + buf.size(), v, std::chars_format::fixed, decimals);
+    return std::string(buf.data(), r.ptr);
+}
+
+std::string sci_str(double v, int sig_digits) {
+    std::array<char, 80> buf{};
+    const auto r = std::to_chars(buf.data(), buf.data() + buf.size(), v,
+                                 std::chars_format::scientific, sig_digits - 1);
+    return std::string(buf.data(), r.ptr);
+}
+
+// `digits` significant digits in fixed notation, at least `min_decimals` decimals.
+// A nonzero value never displays as zero: magnitudes below 1e-4 (and at or above
+// 1e9) use scientific notation. The sign is preserved; `plus` marks positives.
+std::string sig(double v, int digits, int min_decimals, bool plus = false) {
+    if (!std::isfinite(v)) return std::string();
+    if (v == 0.0) return "0";
+    const double a = std::fabs(v);
+    std::string s;
+    if (a < 1e-4 || a >= 1e9) {
+        s = sci_str(v, digits);
     } else {
-        o += html_escape(value);
+        const int mag = static_cast<int>(std::floor(std::log10(a)));
+        const int decimals = std::min(9, std::max(digits - 1 - mag, min_decimals));
+        s = fixed_str(v, decimals);
     }
-    o += "</td>";
+    if (plus && v > 0.0) s.insert(0, "+");
+    return s;
 }
 
-void row(std::string& o, const std::string& label, const std::string& value,
-         const char* id = nullptr) {
-    o += "<tr><th scope=\"row\">" + html_escape(label) + "</th>";
-    cell(o, value, id);
-    o += "</tr>\n";
+std::string mm_str(double v, bool plus = false) { return sig(v, 4, 3, plus); }
+std::string mm_str(const std::optional<double>& v, bool plus = false) {
+    return v ? mm_str(*v, plus) : std::string();
 }
-
-void row_count(std::string& o, const std::string& label, std::size_t v, const char* id) {
-    row(o, label, std::to_string(v), id);
+std::string plain_str(const std::optional<double>& v) {  // dimensionless
+    return v ? sig(*v, 4, 0) : std::string();
 }
-
-std::string vec(const Eigen::Vector3d& v) {
+std::string pct_str(double fraction) {
+    const std::string s = sig(fraction * 100.0, 4, 2);
+    return s.empty() ? s : s + kNbsp + "%";
+}
+std::string pct_str(const std::optional<double>& fraction) {
+    return fraction ? pct_str(*fraction) : std::string();
+}
+std::string or_unavailable(const std::string& s) { return s.empty() ? "unavailable" : s; }
+std::string count_str(std::size_t v) {
+    const std::string s = std::to_string(v);
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        out.push_back(s[i]);
+        const std::size_t rest = s.size() - 1 - i;
+        if (rest > 0 && rest % 3 == 0) out.push_back(',');
+    }
+    return out;
+}
+std::string vec_mm(const Eigen::Vector3d& v) {
+    return "(" + mm_str(v.x()) + ", " + mm_str(v.y()) + ", " + mm_str(v.z()) + ")";
+}
+std::string vec_exact(const Eigen::Vector3d& v) {
     return num(v.x()) + ", " + num(v.y()) + ", " + num(v.z());
 }
 
-const char* kCss =
-    "body{font-family:system-ui,Arial,sans-serif;margin:1.5rem auto;max-width:62rem;"
-    "padding:0 1rem;color:#1b1b1b;line-height:1.4}"
-    "h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:1.6rem;border-bottom:1px solid #bbb}"
-    "table{border-collapse:collapse;margin:.5rem 0}"
-    "th,td{border:1px solid #bbb;padding:.25rem .6rem;text-align:left;vertical-align:top}"
-    "thead th{background:#eee}td.num{font-variant-numeric:tabular-nums}"
-    ".banner{padding:.7rem 1rem;border:2px solid #444;margin:.8rem 0;font-weight:bold}"
-    ".verdict{font-size:1.3rem}.warn{border-color:#a05a00;background:#fff3df}"
-    ".fail{border-color:#a00;background:#fde8e8}.ok{border-color:#1a6b1a;background:#e8f5e8}"
-    ".na{color:#666;font-style:italic}.note{color:#444;font-size:.92rem}";
+// Readable wording of a machine token such as "GlobalRegistrationFailed" or
+// "NO_RANSAC_CONSENSUS". Empty when the text is not a plain identifier. The token
+// itself is always shown beside it.
+std::string humanize(const std::string& token) {
+    static const char* const kAcronyms[] = {"RANSAC", "ICP", "CAD", "ROI", "PLY", "CSV",
+                                            "JSON",   "SPEC", "RMSE", "FPFH", "STL"};
+    if (token.empty()) return std::string();
+    for (const char c : token) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (!(std::isalnum(u) || c == '_' || c == '.')) return std::string();
+    }
+    std::vector<std::string> words;
+    std::string cur;
+    for (std::size_t i = 0; i < token.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(token[i]);
+        if (c == '_') {
+            if (!cur.empty()) words.push_back(cur);
+            cur.clear();
+            continue;
+        }
+        if (std::isupper(c) && !cur.empty() &&
+            std::islower(static_cast<unsigned char>(cur.back()))) {
+            words.push_back(cur);
+            cur.clear();
+        }
+        cur.push_back(static_cast<char>(c));
+    }
+    if (!cur.empty()) words.push_back(cur);
+    std::string out;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        std::string w = words[i];
+        std::string up = w;
+        for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        bool acronym = false;
+        for (const char* a : kAcronyms) acronym = acronym || up == a;
+        if (acronym) {
+            w = up;
+        } else {
+            for (char& ch : w) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (i == 0 && !w.empty()) w[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(w[0])));
+        }
+        if (!out.empty()) out += ' ';
+        out += w;
+    }
+    return out;
+}
+
+const char* registration_source_label(RegistrationSource s) {
+    return s == RegistrationSource::Automatic ? "Automatic registration" : "Supplied alignment";
+}
+
+const char* coverage_status_label(CoverageStatus s) {
+    switch (s) {
+        case CoverageStatus::Sufficient: return "Sufficient";
+        case CoverageStatus::BelowMinimum: return "Below the configured minimum";
+        case CoverageStatus::NoValidMeasurements: return "No valid measurements";
+        case CoverageStatus::EmptyRequiredSurface: return "Required surface is empty";
+    }
+    return "";
+}
+
+const char* direction_label(RegionDirection d) {
+    switch (d) {
+        case RegionDirection::Positive: return "Positive";
+        case RegionDirection::Negative: return "Negative";
+        case RegionDirection::Mixed: return "Mixed signs";
+        case RegionDirection::Undetermined: return "Undetermined";
+    }
+    return "";
+}
+
+const char* population_label(StatisticsPopulation p) {
+    switch (p) {
+        case StatisticsPopulation::UnsignedMagnitude: return "Unsigned magnitude";
+        case StatisticsPopulation::SignedDetermined: return "Signed (sign determined)";
+        case StatisticsPopulation::NormalProjectedMagnitude: return "Normal-projected magnitude";
+        case StatisticsPopulation::NormalProjectedDirectional: return "Normal-projected directional";
+    }
+    return "";
+}
+
+const char* reason_label(VerdictReason r) {
+    switch (r) {
+        case VerdictReason::RegistrationFailed:
+            return "Registration failed; no inspection verdict was produced.";
+        case VerdictReason::EmptyRequiredSurface:
+            return "The required surface (region of interest) is empty.";
+        case VerdictReason::EmptyEvaluatedPopulation:
+            return "No scan point was evaluated in the required region.";
+        case VerdictReason::NoValidMeasurements:
+            return "No evaluated point has a valid deviation measurement.";
+        case VerdictReason::CoverageBelowMinimum:
+            return "Estimated surface coverage is below the configured minimum.";
+        case VerdictReason::ConfirmedDefectRegion:
+            return "At least one defect region of out-of-tolerance points was confirmed.";
+        case VerdictReason::UnsupportedExceedances:
+            return "Out-of-tolerance points exist that do not form a confirmed defect region.";
+        case VerdictReason::IndeterminateClassifications:
+            return "Some points could not be resolved as inside or outside the tolerance.";
+        case VerdictReason::QueryFailures:
+            return "Some points have no valid distance measurement (query failed).";
+        case VerdictReason::AllResolvedInTolerance:
+            return "Every evaluated point was resolved as within the configured tolerance.";
+    }
+    return "";
+}
+
+// ---- cells and rows. The id, when given, is always the last attribute.
+
+std::string td_absent(Absent a, const char* id) {
+    return std::string("<td class=\"num\"") + id_attr(id) + ">" + absent_span(a) + "</td>";
+}
+
+// Exact text (configured values, identifiers): the id'd element holds `raw`.
+std::string td_exact(const std::string& raw, const char* unit, const char* id,
+                     Absent a = Absent::Unavailable) {
+    if (raw.empty()) return td_absent(a, id);
+    std::string s = std::string("<td class=\"num\"><span") + id_attr(id) + ">" + html_escape(raw) +
+                    "</span>";
+    if (unit != nullptr && *unit != '\0') s += std::string(kNbsp) + unit;
+    return s + "</td>";
+}
+
+// Formatted display text. With an id, `raw` is the machine text in a hidden sibling.
+std::string td_disp(const std::string& display, const std::string& raw, const char* id,
+                    Absent a = Absent::Unavailable) {
+    if (display.empty()) return td_absent(a, id);
+    std::string s = "<td class=\"num\"><span>" + html_escape(display) + "</span>";
+    if (id != nullptr && *id != '\0') {
+        s += std::string("<span hidden") + id_attr(id) + ">" + html_escape(raw) + "</span>";
+    }
+    return s + "</td>";
+}
+
+std::string td_count(std::size_t v, const char* id = nullptr) {
+    return td_disp(count_str(v), std::to_string(v), id);
+}
+
+// Plain text cell.
+std::string td_text(const std::string& text, Absent a = Absent::Unavailable) {
+    if (text.empty()) return std::string("<td>") + absent_span(a) + "</td>";
+    return "<td>" + html_escape(text) + "</td>";
+}
+
+// Readable label plus the machine token; the id'd element holds exactly the token.
+std::string td_token(const std::string& label, const std::string& token, const char* id,
+                     Absent a = Absent::Unavailable) {
+    if (token.empty()) return td_absent(a, id);
+    std::string s = "<td>";
+    if (!label.empty()) s += "<span>" + html_escape(label) + "</span> ";
+    s += "<code class=\"tok\"" + id_attr(id) + ">" + html_escape(token) + "</code></td>";
+    return s;
+}
+
+void row(std::string& o, const std::string& label, const std::string& td, bool sub = false) {
+    o += std::string(sub ? "<tr class=\"sub\">" : "<tr>") + "<th scope=\"row\">" +
+         html_escape(label) + "</th>" + td + "</tr>\n";
+}
+
+const char* const kKvHead =
+    "<thead><tr><th scope=\"col\">Item</th><th scope=\"col\">Value</th></tr></thead>\n<tbody>\n";
+
+void table_open(std::string& o, const char* caption, const char* head, const char* tid = nullptr) {
+    o += std::string("<div class=\"scroll\" role=\"region\" tabindex=\"0\" aria-label=\"") +
+         caption + "\">\n<table" + id_attr(tid) + ">\n<caption class=\"sr\">" + caption +
+         "</caption>\n" + head;
+}
+
+void table_close(std::string& o) { o += "</tbody>\n</table>\n</div>\n"; }
+
+// A rotation-matrix entry (dimensionless). Exact integers are shown as integers;
+// other entries to six decimals; a nonzero entry below 5e-7 is qualified as "≈0"
+// and flagged (its exact value is in the cell title).
+std::string rot_cell(double v, bool& flagged) {
+    if (v == std::trunc(v) && std::fabs(v) < 1e6) {
+        return "<td class=\"num\">" + std::to_string(static_cast<long long>(v)) + "</td>";
+    }
+    if (std::fabs(v) < 5e-7) {
+        flagged = true;
+        return "<td class=\"num\" title=\"exact value " + html_escape(num(v)) +
+               "\">\xE2\x89\x88" "0</td>";
+    }
+    return "<td class=\"num\">" + fixed_str(v, 6) + "</td>";
+}
+
+const char* const kCss =
+    ":root{--ink:#1f2933;--muted:#52606d;--line:#cbd2d9;--wash:#f5f7fa;--blue:#1f4e79;"
+    "--blue-wash:#e8eff6;--link:#1b5e9b}"
+    "*{box-sizing:border-box}[hidden]{display:none!important}"
+    "body{font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,Arial,sans-serif;margin:0 auto;"
+    "max-width:66rem;padding:1.25rem 1rem 3rem;color:var(--ink);line-height:1.45;background:#fff}"
+    "h1{font-size:1.6rem;margin:0 0 .25rem;color:var(--blue)}"
+    "h2{font-size:1.15rem;margin:2rem 0 .6rem;padding-bottom:.25rem;color:var(--blue);"
+    "border-bottom:2px solid var(--blue-wash)}"
+    "h3{font-size:1rem;margin:1.1rem 0 .4rem}"
+    "a{color:var(--link)}a:focus-visible,[tabindex]:focus-visible{outline:3px solid #7aa7d1;"
+    "outline-offset:2px}"
+    "code,.tok{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:.85em;"
+    "background:var(--wash);border:1px solid var(--line);border-radius:3px;padding:0 .3em;"
+    "overflow-wrap:anywhere}"
+    ".ident{margin:.2rem 0 .8rem;color:var(--muted)}"
+    "nav ul{list-style:none;margin:0;padding:.5rem .75rem;display:flex;flex-wrap:wrap;gap:.25rem 1rem;"
+    "background:var(--blue-wash);border-radius:4px}"
+    "nav a{text-decoration:none;font-size:.92rem}nav a:hover{text-decoration:underline}"
+    ".scroll{overflow-x:auto;margin:.5rem 0 1rem;max-width:100%}"
+    "table{border-collapse:collapse;min-width:20rem;font-size:.93rem}"
+    "th,td{border:1px solid var(--line);padding:.3rem .65rem;text-align:left;vertical-align:top}"
+    "thead th{background:var(--blue-wash);color:var(--blue)}"
+    "tbody th{font-weight:600;background:var(--wash)}"
+    "td.num{text-align:right;font-variant-numeric:tabular-nums}"
+    "tr.sub th{padding-left:1.6rem;font-weight:400}"
+    ".sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);"
+    "white-space:nowrap}"
+    ".verdict{border:3px solid var(--muted);border-radius:6px;padding:.9rem 1.1rem;margin:.6rem 0 1rem;"
+    "background:var(--wash)}"
+    ".verdict p{margin:.2rem 0}.vkind{font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;"
+    "color:var(--muted)}"
+    ".vmain{font-size:1.9rem;font-weight:700;line-height:1.2}"
+    ".mark{display:inline-block;min-width:1.6em;margin-right:.3rem}"
+    ".v-pass{border-color:#1e6b34;background:#e9f5ec}.v-pass .vmain{color:#14522a}"
+    ".v-fail{border-color:#a61b1b;background:#fdecec}.v-fail .vmain{color:#8a1212}"
+    ".v-cov{border-color:#8a5a00;background:#fff5dc}.v-cov .vmain{color:#6b4500}"
+    ".v-inc{border:3px dashed #8a5a00;background:#fffaf0}.v-inc .vmain{color:#6b4500}"
+    ".v-none{border:3px dashed #3e4c59;background:#eef1f5}.v-none .vmain{color:#323f4b}"
+    ".mode{border-left:5px solid var(--blue);background:var(--blue-wash);padding:.5rem .8rem;"
+    "margin:.6rem 0}"
+    ".mode.warn{border-left-color:#8a5a00;background:#fff5dc;font-weight:600}"
+    ".warnings{border-left:5px solid #8a5a00;background:#fffaf0;padding:.3rem .8rem;margin:.6rem 0}"
+    ".warnings p{margin:.2rem 0}"
+    "dl.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:0 1.5rem;"
+    "margin:.5rem 0}"
+    "dl.facts div{border-top:1px solid var(--line);padding:.45rem 0}"
+    "dl.facts dt{font-size:.82rem;color:var(--muted)}dl.facts dd{margin:0;font-weight:600;"
+    "font-variant-numeric:tabular-nums}"
+    "dl.facts dd small{display:block;font-weight:400;color:var(--muted)}"
+    ".na{color:var(--muted);font-style:italic;font-weight:400}"
+    ".note{color:var(--muted);font-size:.9rem}"
+    "@media (max-width:40rem){body{padding:.75rem .6rem 2rem}h1{font-size:1.35rem}"
+    ".vmain{font-size:1.5rem}th,td{padding:.25rem .45rem}}"
+    "@media print{body{max-width:none;padding:0;font-size:10pt}nav{display:none}"
+    ".scroll{overflow:visible}table{font-size:9pt;break-inside:avoid}"
+    "section{break-inside:auto}h2{break-after:avoid}"
+    ".verdict,.mode,.warnings{-webkit-print-color-adjust:exact;print-color-adjust:exact;"
+    "break-inside:avoid}a{color:inherit}}";
 
 }  // namespace
 
 Status serialize_inspection_html(const InspectionReportModel& m, std::string& out) {
-    std::string o;
-    o += "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n";
-    o += "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n";
-    o += "<title>Inspection report: " + html_escape(m.id.component_id) + "</title>\n";
-    o += std::string("<style>") + kCss + "</style>\n</head>\n<body>\n";
-    o += "<header>\n<h1>Scan-to-CAD inspection report</h1>\n";
-    o += "<p>Component <strong id=\"component-id\">" + html_escape(m.id.component_id) +
-         "</strong>; scan <span id=\"scan-id\">" + html_escape(m.id.scan_id) + "</span>; CAD "
-         "<span id=\"cad-id\">" + html_escape(m.id.cad_id) + "</span>. Units: millimetres.</p>\n";
-    o += "</header>\n<main>\n";
+    std::string o;  // body sections
+    std::vector<std::pair<std::string, std::string>> nav;
+    const auto open = [&](const char* id, const char* nav_label, const char* title) {
+        nav.emplace_back(id, nav_label);
+        o += std::string("<section id=\"") + id + "\">\n<h2>" + title + "</h2>\n";
+    };
+    const auto close = [&o]() { o += "</section>\n\n"; };
 
-    // Banners.
     const std::optional<Verdict>& verdict = m.result.decision.verdict;
-    if (verdict) {
-        const char* cls = *verdict == Verdict::Pass ? "ok"
-                          : *verdict == Verdict::Fail ? "fail" : "warn";
-        o += std::string("<section class=\"banner ") + cls + "\"><span class=\"verdict\">Verdict: "
-             "<span id=\"verdict\">" + html_escape(to_string(*verdict)) + "</span></span></section>\n";
-    } else {
-        o += "<section class=\"banner fail\"><span class=\"verdict\">No verdict: "
-             "<span id=\"verdict\">NONE</span> (registration failed; no PASS or FAIL can be "
-             "derived)</span></section>\n";
-    }
-    if (m.has_results) {
-        const bool fallback = m.mode_decision.mode == DeviationMode::UnsignedFallback;
-        o += std::string("<section class=\"banner ") + (fallback ? "warn" : "ok") +
-             "\">Deviation mode: <span id=\"deviation-mode\">" +
-             deviation_mode_name(m.mode_decision.mode) + "</span>" +
-             (fallback ? " &mdash; UNSIGNED FALLBACK: signed deviation is NOT available" : "") +
-             "</section>\n";
-    } else {
-        o += "<section class=\"banner warn\">Deviation mode: <span id=\"deviation-mode\">"
-             "UNAVAILABLE</span> &mdash; no measurement was made</section>\n";
-    }
-    for (const std::string& w : m.warnings) {
-        o += "<p class=\"note\">Warning: " + html_escape(w) + "</p>\n";
-    }
-
-    // Reasons.
-    o += "<section id=\"reasons\">\n<h2>Verdict reasons</h2>\n<ul>\n";
-    for (const VerdictReason r : m.result.decision.reasons) {
-        o += std::string("<li>") + html_escape(to_string(r)) + "</li>\n";
-    }
-    o += "</ul>\n</section>\n";
-
-    // Registration.
     const RegistrationReport& r = m.registration;
-    o += "<section id=\"registration\">\n<h2>Registration</h2>\n<table>\n";
-    o += "<thead><tr><th>Item</th><th>Value</th></tr></thead>\n<tbody>\n";
-    row(o, "Source", registration_source_name(r.source), "registration-source");
-    row(o, "Succeeded", r.succeeded ? "true" : "false", "registration-succeeded");
-    row(o, "Component outcome", r.component_outcome, "registration-outcome");
-    row(o, "SPEC 8.5 status", r.spec_status ? *r.spec_status : std::string(),
-        "registration-spec-status");
-    row(o, "Failure category", r.failure_category, "registration-category");
-    row(o, "Deciding stage outcome", r.stage_outcome);
-    row(o, "Status reason", r.status_reason);
-    row(o, "Failed component", r.failed_component);
-    row(o, "Diagnostic message", r.message);
-    row(o, "Final fitness (dimensionless)", num(r.final_fitness));
-    row(o, "Final inlier RMSE (mm)", num(r.final_inlier_rmse_mm));
-    if (m.working_cloud) {
-        row(o, "Scan points (original)", std::to_string(m.working_cloud->original_scan_points),
-            "wc-original");
-        row(o, "Finite points used by registration",
-            std::to_string(m.working_cloud->finite_points_used), "wc-used");
-        row(o, "Non-finite points excluded from the registration copy only",
-            std::to_string(m.working_cloud->excluded_non_finite), "wc-excluded");
-    }
-    if (m.support_exclusion) {
-        row(o, "Support exclusion (registration only): excluded / downsampled",
-            std::to_string(m.support_exclusion->excluded_count) + " / " +
-                std::to_string(m.support_exclusion->downsampled_count));
-    }
-    o += "</tbody>\n</table>\n";
-    if (m.working_cloud) {
-        o += "<p class=\"note\">Working-cloud exclusions are not point-ledger dispositions; every "
-             "original point keeps its ledger disposition.</p>\n";
-    }
-    if (r.T_scan_to_cad_est) {
-        const Eigen::Matrix4d T = r.T_scan_to_cad_est->homogeneous();
-        o += "<p>T_scan_to_cad (p_cad = T &middot; p_scan; translation in mm):</p>\n"
-             "<table id=\"transform\"><tbody>\n";
-        for (int i = 0; i < 4; ++i) {
-            o += "<tr>";
-            for (int j = 0; j < 4; ++j) {
-                cell(o, num(T(i, j)));
-            }
-            o += "</tr>\n";
-        }
-        o += "</tbody></table>\n";
-    } else {
-        o += "<p class=\"na\">No transform is available.</p>\n";
-    }
-    if (r.source == RegistrationSource::SuppliedAlignment) {
-        o += "<p class=\"note\">The alignment was supplied, not estimated; this report says "
-             "nothing about registration quality.</p>\n";
-    }
-    o += "</section>\n";
+    const InspectionLedger& L = m.result.population.ledger;
 
-    // Tolerance.
-    o += "<section id=\"tolerance\">\n<h2>Configured tolerance and region</h2>\n<table>\n";
-    o += "<thead><tr><th>Item</th><th>Value</th></tr></thead>\n<tbody>\n";
-    row(o, "Lower limit t_minus (mm)", num(m.band.t_minus_mm()), "tol-t-minus");
-    row(o, "Upper limit t_plus (mm)", num(m.band.t_plus_mm()), "tol-t-plus");
-    row(o, "Region of interest", m.region
-            ? "min (" + vec(m.region->min_mm()) + ") mm; max (" + vec(m.region->max_mm()) + ") mm"
-            : "none: the whole CAD surface is required");
-    o += "</tbody>\n</table>\n<p class=\"note\">Limits are inclusive and compared exactly; no "
-         "guard band or measurement uncertainty is applied.</p>\n</section>\n";
+    // ------------------------------------------------------------ summary
+    open("summary", "Summary", "Inspection summary");
+    {
+        const char* cls = "v-none";
+        const char* mark = "&ndash;";
+        const char* kind = "No inspection verdict";
+        const char* meaning =
+            "Registration failed, so no inspection verdict was produced. This is not an "
+            "inspection FAIL, and no PASS or FAIL can be derived.";
+        if (verdict) {
+            switch (*verdict) {
+                case Verdict::Pass:
+                    cls = "v-pass"; mark = "&#10003;"; kind = "Inspection decision";
+                    meaning = "Inspection decision: every evaluated point was resolved as within the "
+                              "configured tolerance, and the estimated coverage met the configured "
+                              "minimum.";
+                    break;
+                case Verdict::Fail:
+                    cls = "v-fail"; mark = "&#10007;"; kind = "Inspection decision";
+                    meaning = "Inspection decision: at least one defect region outside the "
+                              "configured tolerance was confirmed, with the estimated coverage at or "
+                              "above the configured minimum.";
+                    break;
+                case Verdict::InsufficientCoverage:
+                    cls = "v-cov"; mark = "&#9888;"; kind = "No PASS or FAIL decision";
+                    meaning = "Coverage of the required surface is insufficient, so neither a PASS "
+                              "nor a FAIL is decided. This is not a registration failure and not a "
+                              "conformity statement.";
+                    break;
+                case Verdict::Inconclusive:
+                    cls = "v-inc"; mark = "?"; kind = "No PASS or FAIL decision";
+                    meaning = "Coverage was sufficient, but some points could not be resolved into a "
+                              "confirmed defect region or an in-tolerance result, so neither a PASS "
+                              "nor a FAIL is supported.";
+                    break;
+            }
+        }
+        o += std::string("<div class=\"verdict ") + cls + "\">\n<p class=\"vkind\">" + kind + "</p>\n";
+        if (verdict) {
+            o += std::string("<p class=\"vmain\"><span class=\"mark\" aria-hidden=\"true\">") + mark +
+                 "</span><span id=\"verdict\">" + html_escape(to_string(*verdict)) + "</span></p>\n";
+        } else {
+            o += std::string("<p class=\"vmain\"><span class=\"mark\" aria-hidden=\"true\">") + mark +
+                 "</span>No verdict produced</p>\n<p>Verdict token: <code class=\"tok\" "
+                 "id=\"verdict\">NONE</code></p>\n";
+        }
+        o += std::string("<p>") + meaning + "</p>\n";
+        if (!m.result.decision.reasons.empty() && verdict) {
+            o += "<p>Reason:";
+            for (const VerdictReason rs : m.result.decision.reasons) {
+                o += std::string(" ") + html_escape(reason_label(rs));
+            }
+            o += "</p>\n";
+        }
+        o += "</div>\n";
+
+        // Deviation mode banner (SPEC 18.4).
+        if (m.has_results) {
+            const bool fallback = m.mode_decision.mode == DeviationMode::UnsignedFallback;
+            o += std::string("<p class=\"mode") + (fallback ? " warn" : "") +
+                 "\">Deviation mode: <strong id=\"deviation-mode\">" +
+                 deviation_mode_name(m.mode_decision.mode) + "</strong>" +
+                 (fallback ? " &mdash; UNSIGNED FALLBACK: signed deviation is NOT available"
+                           : " &mdash; signed deviation is available") +
+                 "</p>\n";
+        } else {
+            o += "<p class=\"mode\">Deviation mode: <strong id=\"deviation-mode\">UNAVAILABLE"
+                 "</strong> &mdash; no measurement was made</p>\n";
+        }
+        if (!m.warnings.empty()) {
+            o += "<div class=\"warnings\">\n";
+            for (const std::string& w : m.warnings) {
+                o += "<p>Warning: " + html_escape(w) + "</p>\n";
+            }
+            o += "</div>\n";
+        }
+
+        // Key figures: display only, no ids (the machine-readable values are in
+        // the detail tables below). Every percentage names its denominator.
+        o += "<dl class=\"facts\">\n";
+        const auto fact = [&o](const char* label, const std::string& dd) {
+            o += std::string("<div><dt>") + label + "</dt><dd>" + dd + "</dd></div>\n";
+        };
+        const std::string na = absent_span(Absent::Unavailable);
+        if (m.has_results) {
+            fact("Input points", count_str(L.input_points));
+            fact("Evaluated points (required region)", count_str(L.evaluated));
+            if (L.evaluated > 0) {
+                fact("Out of tolerance",
+                     count_str(L.out_of_tolerance) + " of " + count_str(L.evaluated) +
+                         " evaluated points<small>" +
+                         pct_str(static_cast<double>(L.out_of_tolerance) /
+                                 static_cast<double>(L.evaluated)) +
+                         " of evaluated points</small>");
+            } else {
+                fact("Out of tolerance", na + "<small>no point was evaluated</small>");
+            }
+            const CoverageResult& c = m.result.coverage;
+            if (c.coverage_fraction) {
+                fact("Estimated surface coverage",
+                     html_escape(pct_str(*c.coverage_fraction)) + "<small>" +
+                         count_str(c.supported_samples) + " of " + count_str(c.samples_in_roi) +
+                         " reference samples in the region of interest; configured minimum " +
+                         html_escape(pct_str(m.coverage.min_coverage_fraction)) + "</small>");
+            } else {
+                fact("Estimated surface coverage", na + "<small>" +
+                         html_escape(coverage_status_label(c.status)) + "</small>");
+            }
+            fact("Deviation mode",
+                 m.mode_decision.mode == DeviationMode::Signed ? "Signed"
+                                                               : "Unsigned fallback");
+        } else {
+            fact("Input points", na);
+            fact("Evaluated points (required region)", na);
+            fact("Out of tolerance", na);
+            fact("Estimated surface coverage", na);
+            fact("Deviation mode", na);
+        }
+        const std::string outcome_label = humanize(r.component_outcome);
+        fact("Registration",
+             std::string(r.succeeded ? (r.source == RegistrationSource::SuppliedAlignment
+                                            ? "Alignment supplied (not estimated)"
+                                            : "Succeeded")
+                                     : "Failed") +
+                 "<small>" + html_escape(outcome_label.empty() ? r.component_outcome : outcome_label) +
+                 "</small>");
+        o += "</dl>\n";
+        o += "<p class=\"note\">Distances, statistics and percentages on this page are rounded for "
+             "display. Tolerance decisions use the unrounded double-precision values; exact "
+             "values are in the structured JSON report.</p>\n";
+    }
+    close();
+
+    // ------------------------------------------------------------ reasons
+    o += "<section id=\"reasons\">\n<h2>Verdict reasons</h2>\n<ul>\n";
+    for (const VerdictReason rs : m.result.decision.reasons) {
+        o += std::string("<li>") + html_escape(reason_label(rs)) + " <code class=\"tok\">" +
+             html_escape(to_string(rs)) + "</code></li>\n";
+    }
+    o += "</ul>\n</section>\n\n";
+
+    // ------------------------------------------------------------ registration
+    open("registration", "Registration", "Registration");
+    {
+        const Absent na_unsel = (r.succeeded || r.source == RegistrationSource::SuppliedAlignment)
+                                    ? Absent::NotApplicable
+                                    : Absent::Unavailable;
+        const Absent na_metric = r.source == RegistrationSource::SuppliedAlignment
+                                     ? Absent::NotApplicable
+                                     : Absent::Unavailable;
+        table_open(o, "Registration status and diagnostics", kKvHead);
+        row(o, "Source",
+            td_token(registration_source_label(r.source), registration_source_name(r.source),
+                     "registration-source"));
+        row(o, "Succeeded",
+            td_disp(r.succeeded ? "Yes" : "No", r.succeeded ? "true" : "false",
+                    "registration-succeeded"));
+        row(o, "Component outcome",
+            td_token(humanize(r.component_outcome), r.component_outcome, "registration-outcome"));
+        row(o, "SPEC 8.5 registration status",
+            td_token(r.spec_status ? humanize(*r.spec_status) : std::string(),
+                     r.spec_status ? *r.spec_status : std::string(), "registration-spec-status",
+                     na_unsel));
+        row(o, "Failure category",
+            td_token(humanize(r.failure_category), r.failure_category, "registration-category",
+                     na_unsel));
+        row(o, "Deciding stage outcome", td_text(r.stage_outcome, na_unsel));
+        row(o, "Status reason", td_text(r.status_reason, na_unsel));
+        row(o, "Failed component", td_text(r.failed_component, na_unsel));
+        row(o, "Diagnostic message", td_text(r.message, na_unsel));
+        row(o, "Final fitness (dimensionless)",
+            td_disp(plain_str(r.final_fitness), num(r.final_fitness), nullptr, na_metric));
+        row(o, "Final inlier RMSE (mm)",
+            td_disp(mm_str(r.final_inlier_rmse_mm), num(r.final_inlier_rmse_mm), nullptr, na_metric));
+        if (m.working_cloud) {
+            row(o, "Scan points (original)", td_count(m.working_cloud->original_scan_points, "wc-original"));
+            row(o, "Finite points used by registration",
+                td_count(m.working_cloud->finite_points_used, "wc-used"));
+            row(o, "Non-finite points excluded from the registration copy only",
+                td_count(m.working_cloud->excluded_non_finite, "wc-excluded"));
+        }
+        if (m.support_exclusion) {
+            row(o, "Support exclusion (registration only): excluded / downsampled",
+                "<td class=\"num\">" + count_str(m.support_exclusion->excluded_count) + " / " +
+                    count_str(m.support_exclusion->downsampled_count) + "</td>");
+        }
+        table_close(o);
+        if (m.working_cloud) {
+            o += "<p class=\"note\">Working-cloud exclusions are not point-ledger dispositions; every "
+                 "original point keeps its ledger disposition.</p>\n";
+        }
+        if (r.T_scan_to_cad_est) {
+            const Eigen::Matrix4d T = r.T_scan_to_cad_est->homogeneous();
+            o += "<p>T_scan_to_cad (p_cad = T &middot; p_scan; translation in mm):</p>\n";
+            table_open(o, "Homogeneous transform from scan to CAD coordinates",
+                       "<thead><tr><th scope=\"col\" colspan=\"3\">Rotation R (dimensionless)</th>"
+                       "<th scope=\"col\">Translation t (mm)</th></tr></thead>\n<tbody>\n",
+                       "transform");
+            bool flagged = false;
+            for (int i = 0; i < 4; ++i) {
+                o += "<tr>";
+                for (int j = 0; j < 4; ++j) {
+                    if (i < 3 && j == 3) {
+                        o += td_disp(mm_str(T(i, j)), std::string(), nullptr);
+                    } else {
+                        o += rot_cell(T(i, j), flagged);
+                    }
+                }
+                o += "</tr>\n";
+            }
+            table_close(o);
+            o += "<p class=\"note\">Rotation entries are shown to six decimals";
+            if (flagged) {
+                o += "; entries shown as &asymp;0 have a magnitude below 5e-7 and are not exactly "
+                     "zero (the exact value is in the cell title)";
+            }
+            o += ". The last row is the homogeneous row.</p>\n";
+        } else {
+            o += "<p class=\"na\">No transform is available.</p>\n";
+        }
+        if (r.source == RegistrationSource::SuppliedAlignment) {
+            o += "<p class=\"note\">The alignment was supplied, not estimated; this report says "
+                 "nothing about registration quality.</p>\n";
+        }
+    }
+    close();
+
+    // ------------------------------------------------------------ tolerance
+    open("tolerance", "Tolerance", "Configured tolerance and region");
+    table_open(o, "Configured tolerance limits and region of interest", kKvHead);
+    row(o, "Lower limit t_minus (mm)", td_exact(num(m.band.t_minus_mm()), "mm", "tol-t-minus"));
+    row(o, "Upper limit t_plus (mm)", td_exact(num(m.band.t_plus_mm()), "mm", "tol-t-plus"));
+    row(o, "Region of interest",
+        m.region ? "<td>min (" + html_escape(vec_exact(m.region->min_mm())) + ") mm; max (" +
+                       html_escape(vec_exact(m.region->max_mm())) + ") mm</td>"
+                 : std::string("<td>none: the whole CAD surface is required</td>"));
+    table_close(o);
+    o += "<p class=\"note\">Limits are inclusive and compared exactly; no guard band or "
+         "measurement uncertainty is applied.</p>\n";
+    close();
 
     if (m.has_results) {
-        const InspectionLedger& L = m.result.population.ledger;
         const ToleranceLedger& T = m.tolerance_ledger;
-        o += "<section id=\"accounting\">\n<h2>Point accounting</h2>\n";
-        o += "<table>\n<thead><tr><th>Population</th><th>Points</th></tr></thead>\n<tbody>\n";
-        row_count(o, "Input points", L.input_points, "ledger-input");
-        row_count(o, "Excluded: non-finite", L.excluded_non_finite, "ledger-excluded-non-finite");
-        row_count(o, "Excluded: outside ROI", L.excluded_outside_roi, "ledger-excluded-outside-roi");
-        row_count(o, "Evaluated (required region)", L.evaluated, "ledger-evaluated");
-        row_count(o, "of which in tolerance", L.in_tolerance, "eval-in-tolerance");
-        row_count(o, "of which out of tolerance", L.out_of_tolerance, "eval-out-of-tolerance");
-        row_count(o, "of which indeterminate", L.indeterminate, "eval-indeterminate");
-        row_count(o, "of which query failed", L.query_failed, "eval-query-failed");
-        row_count(o, "Valid measurements outside ROI (retained, not in verdict)",
-                  L.outside_roi_in_tolerance + L.outside_roi_out_of_tolerance +
-                      L.outside_roi_indeterminate,
-                  "outside-roi-valid");
-        o += "</tbody>\n</table>\n";
-        o += "<h3>Tolerance classification (before ROI exclusion)</h3>\n<table>\n";
-        o += "<thead><tr><th>Population</th><th>Points</th></tr></thead>\n<tbody>\n";
-        row_count(o, "Valid measurements", T.measured, "cls-valid");
-        row_count(o, "Classified", T.classified, "cls-classified");
-        row_count(o, "In tolerance", T.in_tolerance, "cls-in-tolerance");
-        row_count(o, "Out of tolerance", T.out_of_tolerance, "cls-out-of-tolerance");
-        row_count(o, "Indeterminate", T.indeterminate, "cls-indeterminate");
-        row_count(o, "Query failed", T.query_failed, "cls-query-failed");
-        row(o, "Out-of-tolerance fraction (out / classified)", num(m.out_of_tolerance_fraction),
-            "cls-fraction");
-        o += "</tbody>\n</table>\n<p class=\"note\">The fraction describes classified scan points "
-             "only; it is not a fraction of defective surface area.</p>\n</section>\n";
+        // -------------------------------------------------------- accounting
+        open("accounting", "Point accounting", "Point accounting");
+        table_open(o, "Point ledger", "<thead><tr><th scope=\"col\">Population</th>"
+                                      "<th scope=\"col\">Points</th></tr></thead>\n<tbody>\n");
+        row(o, "Input points", td_count(L.input_points, "ledger-input"));
+        row(o, "Excluded: non-finite", td_count(L.excluded_non_finite, "ledger-excluded-non-finite"));
+        row(o, "Excluded: outside ROI", td_count(L.excluded_outside_roi, "ledger-excluded-outside-roi"));
+        row(o, "Evaluated (required region)", td_count(L.evaluated, "ledger-evaluated"));
+        row(o, "of which in tolerance", td_count(L.in_tolerance, "eval-in-tolerance"), true);
+        row(o, "of which out of tolerance", td_count(L.out_of_tolerance, "eval-out-of-tolerance"), true);
+        row(o, "of which indeterminate", td_count(L.indeterminate, "eval-indeterminate"), true);
+        row(o, "of which query failed", td_count(L.query_failed, "eval-query-failed"), true);
+        row(o, "Valid measurements outside ROI (retained, not in verdict)",
+            td_count(L.outside_roi_in_tolerance + L.outside_roi_out_of_tolerance +
+                         L.outside_roi_indeterminate,
+                     "outside-roi-valid"));
+        table_close(o);
+        o += "<h3>Tolerance classification (before ROI exclusion)</h3>\n";
+        table_open(o, "Tolerance classification before ROI exclusion",
+                   "<thead><tr><th scope=\"col\">Population</th><th scope=\"col\">Points</th>"
+                   "</tr></thead>\n<tbody>\n");
+        row(o, "Valid measurements", td_count(T.measured, "cls-valid"));
+        row(o, "Classified", td_count(T.classified, "cls-classified"));
+        row(o, "In tolerance", td_count(T.in_tolerance, "cls-in-tolerance"));
+        row(o, "Out of tolerance", td_count(T.out_of_tolerance, "cls-out-of-tolerance"));
+        row(o, "Indeterminate", td_count(T.indeterminate, "cls-indeterminate"));
+        row(o, "Query failed", td_count(T.query_failed, "cls-query-failed"));
+        row(o, "Out-of-tolerance fraction (out of tolerance / classified)",
+            m.out_of_tolerance_fraction
+                ? td_disp(pct_str(*m.out_of_tolerance_fraction), num(m.out_of_tolerance_fraction),
+                          "cls-fraction")
+                : td_absent(Absent::Unavailable, "cls-fraction"));
+        table_close(o);
+        o += "<p class=\"note\">The fraction describes classified scan points only (denominator: "
+             "classified points before ROI exclusion); it is not a fraction of defective surface "
+             "area.</p>\n";
+        close();
 
-        // Coverage.
+        // -------------------------------------------------------- coverage
         const CoverageResult& c = m.result.coverage;
-        o += "<section id=\"coverage\">\n<h2>Estimated coverage</h2>\n<table>\n";
-        o += "<thead><tr><th>Item</th><th>Value</th></tr></thead>\n<tbody>\n";
-        row(o, "Estimated coverage (fraction of reference samples)", num(c.coverage_fraction),
-            "coverage-fraction");
-        row(o, "Status", coverage_status_name(c.status), "coverage-status");
-        row(o, "Minimum coverage fraction", num(m.coverage.min_coverage_fraction));
-        row_count(o, "Reference samples drawn", c.reference_samples, "coverage-reference-samples");
-        row_count(o, "Reference samples in ROI", c.samples_in_roi, "coverage-samples-in-roi");
-        row_count(o, "Supported samples", c.supported_samples, "coverage-supported");
-        row_count(o, "Unobserved samples", c.unobserved.size(), "coverage-unobserved");
-        row_count(o, "Support points", c.support_points, "coverage-support-points");
-        row(o, "Support radius (mm)", num(m.coverage.support_radius_mm));
-        row_count(o, "Minimum support points per sample", m.coverage.min_support_points, "");
-        row_count(o, "Reference sample seed", m.coverage.sampling_seed, "");
-        o += "</tbody>\n</table>\n<p class=\"note\">A sampling-based correspondence-support "
-             "estimate. It is not verified scanner visibility and not a guarantee of complete "
-             "physical surface coverage.</p>\n</section>\n";
+        open("coverage", "Coverage", "Estimated coverage");
+        table_open(o, "Estimated surface coverage", kKvHead);
+        row(o, "Estimated coverage (supported / reference samples in the region of interest)",
+            c.coverage_fraction
+                ? td_disp(pct_str(*c.coverage_fraction), num(c.coverage_fraction), "coverage-fraction")
+                : td_absent(Absent::Unavailable, "coverage-fraction"));
+        row(o, "Status",
+            td_token(coverage_status_label(c.status), coverage_status_name(c.status),
+                     "coverage-status"));
+        row(o, "Minimum coverage fraction",
+            "<td class=\"num\">" + html_escape(num(m.coverage.min_coverage_fraction)) + " (" +
+                html_escape(pct_str(m.coverage.min_coverage_fraction)) + ")</td>");
+        row(o, "Reference samples drawn", td_count(c.reference_samples, "coverage-reference-samples"));
+        row(o, "Reference samples in ROI", td_count(c.samples_in_roi, "coverage-samples-in-roi"));
+        row(o, "Supported samples", td_count(c.supported_samples, "coverage-supported"));
+        row(o, "Unobserved samples", td_count(c.unobserved.size(), "coverage-unobserved"));
+        row(o, "Support points", td_count(c.support_points, "coverage-support-points"));
+        row(o, "Support radius (mm)", td_exact(num(m.coverage.support_radius_mm), "mm", nullptr));
+        row(o, "Minimum support points per sample", td_count(m.coverage.min_support_points));
+        row(o, "Reference sample seed",
+            td_exact(std::to_string(m.coverage.sampling_seed), nullptr, nullptr));
+        table_close(o);
+        o += "<p class=\"note\">A sampling-based correspondence-support estimate. It is not "
+             "verified scanner visibility and not a guarantee of complete physical surface "
+             "coverage.</p>\n";
+        close();
 
-        // Statistics.
+        // -------------------------------------------------------- statistics
         const DeviationStatisticsSummary& st = m.statistics;
-        o += "<section id=\"statistics\">\n<h2>Deviation statistics (pre-ROI)</h2>\n";
+        open("statistics", "Statistics", "Deviation statistics (pre-ROI)");
         o += "<p class=\"note\">Computed over all valid measurements before ROI exclusion; "
              "descriptive only.";
         if (m.result.decision.verdict == Verdict::InsufficientCoverage) {
             o += " <strong>Not representative: coverage is insufficient.</strong>";
         }
-        o += "</p>\n<table>\n<thead><tr><th>Population</th><th>N</th><th>Mean signed (mm)</th>"
-             "<th>Mean abs (mm)</th><th>Std dev (mm)</th><th>RMS (mm)</th><th>Max abs (mm)</th>"
-             "<th>P95 abs (mm)</th></tr></thead>\n<tbody>\n";
+        o += "</p>\n";
+        table_open(o, "Deviation statistics by population",
+                   "<thead><tr><th scope=\"col\">Population</th><th scope=\"col\">N</th>"
+                   "<th scope=\"col\">Mean signed (mm)</th><th scope=\"col\">Mean abs (mm)</th>"
+                   "<th scope=\"col\">Std dev (mm)</th><th scope=\"col\">RMS (mm)</th>"
+                   "<th scope=\"col\">Max abs (mm)</th><th scope=\"col\">P95 abs (mm)</th></tr>"
+                   "</thead>\n<tbody>\n");
         const auto stat_row = [&o](const DeviationStatistics& s, const char* id) {
-            o += std::string("<tr><th scope=\"row\">") + population_name(s.population) + "</th>";
-            cell(o, std::to_string(s.count), id);
-            cell(o, num(s.mean_signed_mm));
-            cell(o, num(s.mean_abs_mm));
-            cell(o, num(s.std_dev_mm));
-            cell(o, num(s.rms_mm));
-            cell(o, num(s.max_abs_mm));
-            cell(o, num(s.p95_abs_mm));
+            o += std::string("<tr><th scope=\"row\">") + population_label(s.population) +
+                 " <code class=\"tok\">" + population_name(s.population) + "</code></th>";
+            o += td_count(s.count, id);
+            const Absent signed_na = s.count > 0 ? Absent::NotApplicable : Absent::Unavailable;
+            o += td_disp(mm_str(s.mean_signed_mm, true), std::string(), nullptr, signed_na);
+            o += td_disp(mm_str(s.mean_abs_mm), std::string(), nullptr);
+            o += td_disp(mm_str(s.std_dev_mm), std::string(), nullptr);
+            o += td_disp(mm_str(s.rms_mm), std::string(), nullptr);
+            o += td_disp(mm_str(s.max_abs_mm), std::string(), nullptr);
+            o += td_disp(mm_str(s.p95_abs_mm), std::string(), nullptr);
             o += "</tr>\n";
         };
         stat_row(st.unsigned_magnitude, "stat-unsigned-count");
@@ -1426,81 +1898,195 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
         }
         stat_row(st.normal_projected_magnitude, "stat-np-magnitude-count");
         stat_row(st.normal_projected_directional, "stat-np-directional-count");
-        o += "</tbody>\n</table>\n</section>\n";
+        table_close(o);
+        close();
 
-        // Defects.
+        // -------------------------------------------------------- defects
         const DefectRegionAnalysis& d = m.result.defects;
-        o += "<section id=\"defects\">\n<h2>Defect regions</h2>\n<table>\n";
-        o += "<thead><tr><th>Item</th><th>Value</th></tr></thead>\n<tbody>\n";
-        row(o, "Cluster radius (mm)", num(m.grouping.cluster_radius_mm));
-        row_count(o, "Minimum points per region", m.grouping.min_region_points, "");
-        row_count(o, "Accepted regions", d.regions.size(), "regions-count");
-        row_count(o, "Points in accepted regions", d.points_in_regions, "regions-points");
-        row_count(o, "Isolated exceedances (1 point)", d.isolated_point_indices.size(),
-                  "isolated-count");
-        row_count(o, "Undersupported exceedances (2 or more points)",
-                  d.undersupported_point_indices.size(), "undersupported-count");
-        row_count(o, "Indeterminate measurements", L.indeterminate, "unresolved-indeterminate");
-        row_count(o, "Query-failed measurements", L.query_failed, "unresolved-query-failed");
-        o += "</tbody>\n</table>\n";
+        open("defects", "Defect regions", "Defect regions");
+        table_open(o, "Defect grouping and exceedance counts", kKvHead);
+        row(o, "Cluster radius (mm)", td_exact(num(m.grouping.cluster_radius_mm), "mm", nullptr));
+        row(o, "Minimum points per region", td_count(m.grouping.min_region_points));
+        row(o, "Accepted regions", td_count(d.regions.size(), "regions-count"));
+        row(o, "Points in accepted regions", td_count(d.points_in_regions, "regions-points"));
+        row(o, "Isolated exceedances (1 point)", td_count(d.isolated_point_indices.size(), "isolated-count"));
+        row(o, "Undersupported exceedances (2 or more points)",
+            td_count(d.undersupported_point_indices.size(), "undersupported-count"));
+        row(o, "Indeterminate measurements", td_count(L.indeterminate, "unresolved-indeterminate"));
+        row(o, "Query-failed measurements", td_count(L.query_failed, "unresolved-query-failed"));
+        table_close(o);
         if (d.regions.empty()) {
             o += "<p>No defect region was accepted.</p>\n";
         } else {
-            o += "<table id=\"region-table\">\n<thead><tr><th>Region</th><th>Points</th>"
-                 "<th>Direction</th><th>Centroid on CAD (mm)</th><th>Bounding box min (mm)</th>"
-                 "<th>Bounding box max (mm)</th><th>Peak |deviation| (mm)</th>"
-                 "<th>Mean |deviation| (mm)</th></tr></thead>\n<tbody>\n";
+            table_open(o, "Accepted defect regions",
+                       "<thead><tr><th scope=\"col\">Region</th><th scope=\"col\">Points</th>"
+                       "<th scope=\"col\">Direction</th><th scope=\"col\">Centroid on CAD (mm)</th>"
+                       "<th scope=\"col\">Bounding box min (mm)</th>"
+                       "<th scope=\"col\">Bounding box max (mm)</th>"
+                       "<th scope=\"col\">Peak |deviation| (mm)</th>"
+                       "<th scope=\"col\">Mean |deviation| (mm)</th></tr></thead>\n<tbody>\n",
+                       "region-table");
             for (const DefectRegion& g : d.regions) {
                 o += "<tr><th scope=\"row\">" + std::to_string(g.region_id) + "</th>";
-                cell(o, std::to_string(g.point_count));
-                o += std::string("<td>") + region_direction_name(g.direction) + "</td>";
-                cell(o, vec(g.centroid_cad_mm));
-                cell(o, vec(g.bbox_min_cad_mm));
-                cell(o, vec(g.bbox_max_cad_mm));
-                cell(o, num(g.peak_abs_deviation_mm));
-                cell(o, num(g.mean_abs_deviation_mm));
+                o += td_count(g.point_count);
+                o += std::string("<td>") + direction_label(g.direction) + " <code class=\"tok\">" +
+                     region_direction_name(g.direction) + "</code></td>";
+                o += td_disp(vec_mm(g.centroid_cad_mm), std::string(), nullptr);
+                o += td_disp(vec_mm(g.bbox_min_cad_mm), std::string(), nullptr);
+                o += td_disp(vec_mm(g.bbox_max_cad_mm), std::string(), nullptr);
+                o += td_disp(mm_str(g.peak_abs_deviation_mm), std::string(), nullptr);
+                o += td_disp(mm_str(g.mean_abs_deviation_mm), std::string(), nullptr);
                 o += "</tr>\n";
             }
-            o += "</tbody>\n</table>\n";
+            table_close(o);
         }
         o += "<p class=\"note\">Regions group measurements by proximity; no physical defect area "
-             "is estimated.</p>\n</section>\n";
+             "is estimated.</p>\n";
+        close();
 
-        // Heatmap.
-        o += "<section id=\"heatmap\">\n<h2>Heatmap</h2>\n<p>Color map ";
-        o += html_escape(heatmap_color_map_name(m.heatmap.color_map)) + ", display range &plusmn;/0&ndash;" +
-             html_escape(num(m.heatmap.range_mm)) + " mm. The display range is a visualization "
-             "setting and is not the manufacturing tolerance. Vertices: <span id=\"heatmap-vertices\">" +
-             std::to_string(m.heatmap.vertices) + "</span>; omitted outside ROI: " +
-             std::to_string(m.heatmap.omitted_outside_roi) + "; omitted non-finite: " +
-             std::to_string(m.heatmap.omitted_non_finite_scan + m.heatmap.omitted_non_finite_aligned) +
+        // -------------------------------------------------------- heatmap
+        open("heatmap", "Heatmap", "Heatmap");
+        o += "<p>Color map ";
+        o += html_escape(heatmap_color_map_name(m.heatmap.color_map)) +
+             ", display range &plusmn;/0&ndash;" + html_escape(num(m.heatmap.range_mm)) +
+             "&nbsp;mm. The display range is a visualization setting and is not the manufacturing "
+             "tolerance. Vertices: <span>" + count_str(m.heatmap.vertices) +
+             "</span><span hidden id=\"heatmap-vertices\">" + std::to_string(m.heatmap.vertices) +
+             "</span>; omitted outside ROI: " + count_str(m.heatmap.omitted_outside_roi) +
+             "; omitted non-finite: " +
+             count_str(m.heatmap.omitted_non_finite_scan + m.heatmap.omitted_non_finite_aligned) +
              ".</p>\n";
         if (!m.heatmap_available) {
             o += "<p class=\"na\" id=\"heatmap-unavailable\">The PLY heatmap is unavailable: "
                  "no point is eligible for it (NO_ELIGIBLE_HEATMAP_VERTICES).</p>\n";
         }
-        o += "</section>\n";
+        close();
     } else {
-        o += "<section id=\"unavailable\">\n<h2>Inspection results</h2>\n<p class=\"na\">"
-             "Point accounting, deviation statistics, coverage and defect regions are "
-             "unavailable because registration failed.</p>\n</section>\n";
+        open("unavailable", "Results", "Inspection results");
+        o += "<p class=\"na\">Point accounting, deviation statistics, coverage and defect regions "
+             "are unavailable because registration failed.</p>\n";
+        close();
     }
 
-    // Provenance, CAD validation, unit check, outlier diagnostics.
-    o += "<section id=\"provenance\">\n<h2>Inputs, parameters and versions</h2>\n";
-    if (m.inputs) {
-        o += "<table id=\"inputs\">\n<thead><tr><th>Input</th><th>File</th><th>Bytes</th>"
-             "<th>SHA-256</th></tr></thead>\n<tbody>\n";
-        for (const auto& pr : {std::make_pair("CAD", &m.inputs->cad),
-                               std::make_pair("Scan", &m.inputs->scan),
-                               std::make_pair("Configuration", &m.inputs->config)}) {
-            o += std::string("<tr><td>") + pr.first + "</td>";
-            cell(o, html_escape(pr.second->file_name));
-            cell(o, std::to_string(pr.second->size_bytes));
-            cell(o, html_escape(pr.second->sha256));
-            o += "</tr>\n";
+    // ------------------------------------------------------------ outliers
+    open("outliers", "Outlier diagnostics", "Outlier diagnostics (non-authoritative)");
+    switch (m.outlier_status) {
+        case OutlierDiagnosticsStatus::NotConfigured:
+            o += "<p>Status: <strong>Not configured</strong></p>\n"
+                 "<p class=\"na\" id=\"outlier-status\">NOT_CONFIGURED: no diagnostic radius was "
+                 "configured.</p>\n";
+            break;
+        case OutlierDiagnosticsStatus::UnavailableRegistrationFailed:
+            o += "<p>Status: <strong>Unavailable</strong></p>\n"
+                 "<p class=\"na\" id=\"outlier-status\">UNAVAILABLE_REGISTRATION_FAILED: no "
+                 "measurement exists.</p>\n";
+            break;
+        case OutlierDiagnosticsStatus::Computed: {
+            const OutlierDiagnostics& od = *m.outlier;
+            o += "<p>Status: <strong>Computed</strong></p>\n"
+                 "<p id=\"outlier-status\">COMPUTED. Diagnostic only: no point is removed, "
+                 "reclassified or repaired, and the ledger, statistics, tolerance, defects, "
+                 "coverage and verdict do not depend on it. Beyond-radius points are suspected "
+                 "outliers, not confirmed spurious measurements.</p>\n";
+            table_open(o, "Outlier diagnostics", kKvHead);
+            row(o, "Radius (mm), unsigned distance, strict comparison",
+                td_exact(num(od.radius_mm), "mm", nullptr));
+            row(o, "Evaluated points with a valid measurement",
+                td_count(od.evaluated_valid, "outlier-denominator"));
+            row(o, "Query failed (not in the distribution)", td_count(od.query_failed));
+            row(o, "Beyond radius", td_count(od.beyond_count, "outlier-beyond"));
+            row(o, "Beyond fraction (beyond radius / evaluated points with a valid measurement)",
+                td_disp(pct_str(od.beyond_fraction), std::string(), nullptr));
+            row(o, "Beyond distance min / median / p95 / max (mm)",
+                "<td class=\"num\">" + html_escape(or_unavailable(mm_str(od.min_mm)) + " / " +
+                                                  or_unavailable(mm_str(od.median_mm)) + " / " +
+                                                  or_unavailable(mm_str(od.p95_mm)) + " / " +
+                                                  or_unavailable(mm_str(od.max_mm))) + "</td>");
+            row(o, "Beyond by tolerance state (in / out / indeterminate)",
+                "<td class=\"num\">" + count_str(od.beyond_in_tolerance) + " / " +
+                    count_str(od.beyond_out_of_tolerance) + " / " +
+                    count_str(od.beyond_indeterminate) + "</td>");
+            row(o, "Beyond by membership (accepted algorithmic region / unsupported / none)",
+                "<td class=\"num\">" + count_str(od.beyond_in_accepted_regions) + " / " +
+                    count_str(od.beyond_in_unsupported_exceedances) + " / " +
+                    count_str(od.beyond_in_no_region) + "</td>");
+            table_close(o);
+            break;
         }
-        o += "</tbody></table>\n";
+    }
+    close();
+
+    // ------------------------------------------------------------ artifacts
+    open("artifacts", "Artifacts", "Artifacts");
+    o += "<p class=\"note\">This report summarises one inspection run. The files below are separate "
+         "artifacts; they are not contained in this page.</p>\n";
+    table_open(o, "Artifacts of this run",
+               "<thead><tr><th scope=\"col\">Artifact</th><th scope=\"col\">File</th>"
+               "<th scope=\"col\">Purpose</th></tr></thead>\n<tbody>\n");
+    const auto link_row = [&o](const char* label, const std::string& name, const char* id,
+                               const char* purpose) {
+        o += std::string("<tr><th scope=\"row\">") + label + "</th><td><a id=\"" + id +
+             "\" href=\"" + html_escape(name) + "\">" + html_escape(name) + "</a></td><td>" +
+             purpose + "</td></tr>\n";
+    };
+    const auto missing_row = [&o](const char* label, const char* html_cell) {
+        o += std::string("<tr><th scope=\"row\">") + label + "</th>" + html_cell + "</tr>\n";
+    };
+    if (m.has_results) {
+        link_row("Per-point deviations (CSV)", m.artifacts.csv, "link-csv",
+                 "One row per input point with its disposition and deviation measurements.");
+        if (m.heatmap_available) {
+            link_row("Colored heatmap (PLY)", m.artifacts.ply, "link-ply",
+                     "Colored point cloud of the deviation for visual review in a 3D viewer; its "
+                     "display range is not the tolerance.");
+        } else {
+            missing_row("Colored heatmap (PLY)",
+                        "<td colspan=\"2\"><span class=\"na\" id=\"ply-unavailable\">not produced "
+                        "(no eligible heatmap vertex)</span></td>");
+        }
+    } else {
+        missing_row("CSV and heatmap",
+                    "<td colspan=\"2\"><span class=\"na\">not produced (registration failed)"
+                    "</span></td>");
+    }
+    if (m.manifest_text) {
+        link_row("Run manifest (JSON)", m.artifacts.manifest, "link-manifest",
+                 "Provenance of the run: input identities, parameters and versions.");
+    }
+    link_row("Structured report (JSON, completion marker)", m.artifacts.json, "link-json",
+             "Machine-readable results of this run; written last, so its presence marks the "
+             "artifact set as complete.");
+    table_close(o);
+    close();
+
+    // ------------------------------------------------------------ limitations
+    open("limitations", "Limitations", "Limitations");
+    o += "<ul>\n";
+    for (const std::string& l : limitations(m)) {
+        o += "<li>" + html_escape(l) + "</li>\n";
+    }
+    o += "<li>Outlier diagnostics, when configured, are non-authoritative and cannot confirm a "
+         "measurement as spurious.</li>\n";
+    o += "</ul>\n";
+    close();
+
+    // ------------------------------------------------------------ provenance
+    open("provenance", "Inputs and versions", "Inputs, parameters and versions");
+    if (m.inputs) {
+        table_open(o, "Input files",
+                   "<thead><tr><th scope=\"col\">Input</th><th scope=\"col\">File</th>"
+                   "<th scope=\"col\">Size (bytes)</th><th scope=\"col\">SHA-256</th></tr></thead>\n"
+                   "<tbody>\n",
+                   "inputs");
+        const std::array<std::pair<const char*, const InputFileRecord*>, 3> files = {
+            {{"CAD", &m.inputs->cad}, {"Scan", &m.inputs->scan}, {"Configuration", &m.inputs->config}}};
+        for (const auto& pr : files) {
+            o += std::string("<tr><th scope=\"row\">") + pr.first + "</th>";
+            o += td_text(pr.second->file_name);
+            o += td_count(static_cast<std::size_t>(pr.second->size_bytes));
+            o += "<td><code class=\"tok\">" + html_escape(pr.second->sha256) + "</code></td></tr>\n";
+        }
+        table_close(o);
     } else {
         o += "<p class=\"na\">Input file identities are not available for this run.</p>\n";
     }
@@ -1510,16 +2096,16 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
              ".</p>\n";
     }
     if (m.parameters) {
-        o += "<p>Effective parameters: " + std::to_string(m.parameters->size()) +
+        o += "<p>Effective parameters: " + count_str(m.parameters->size()) +
              " entries, listed in result.json.</p>\n";
     }
     if (m.cad_validation) {
         const MeshValidationReport& v = m.cad_validation->validation;
-        o += "<p id=\"cad-validation\">CAD validation: " + std::to_string(v.vertex_count) +
-             " vertices, " + std::to_string(v.triangle_count) + " triangles; watertight " +
+        o += "<p id=\"cad-validation\">CAD validation: " + count_str(v.vertex_count) +
+             " vertices, " + count_str(v.triangle_count) + " triangles; watertight " +
              (v.watertight ? "yes" : "no") + "; orientation consistent " +
              (v.orientation_consistent ? "yes" : "no") + "; shells " +
-             std::to_string(v.component_count) + "; signed-distance eligible " +
+             count_str(v.component_count) + "; signed-distance eligible " +
              (m.cad_validation->decision.mode == DeviationMode::Signed ? "yes" : "no") + ".</p>\n";
         for (const std::string& f : m.cad_validation->decision.reasons) {
             o += "<p class=\"note\">Failed check: " + html_escape(f) + "</p>\n";
@@ -1533,77 +2119,26 @@ Status serialize_inspection_html(const InspectionReportModel& m, std::string& ou
              "; upper bound " + html_escape(num(u.upper_bound)) + "; suspected mismatch " +
              (u.suspected_mismatch ? "YES" : "no") + ". " + html_escape(u.note) + "</p>\n";
     }
-    o += "</section>\n";
+    close();
 
-    o += "<section id=\"outliers\">\n<h2>Outlier diagnostics (non-authoritative)</h2>\n";
-    switch (m.outlier_status) {
-        case OutlierDiagnosticsStatus::NotConfigured:
-            o += "<p class=\"na\" id=\"outlier-status\">NOT_CONFIGURED: no diagnostic radius was "
-                 "configured.</p>\n";
-            break;
-        case OutlierDiagnosticsStatus::UnavailableRegistrationFailed:
-            o += "<p class=\"na\" id=\"outlier-status\">UNAVAILABLE_REGISTRATION_FAILED: no "
-                 "measurement exists.</p>\n";
-            break;
-        case OutlierDiagnosticsStatus::Computed: {
-            const OutlierDiagnostics& d = *m.outlier;
-            o += "<p id=\"outlier-status\">COMPUTED. Diagnostic only: no point is removed, "
-                 "reclassified or repaired, and the ledger, statistics, tolerance, defects, "
-                 "coverage and verdict do not depend on it. Beyond-radius points are suspected "
-                 "outliers, not confirmed spurious measurements.</p>\n<table>\n<tbody>\n";
-            row(o, "Radius (mm), unsigned distance, strict comparison", num(d.radius_mm));
-            row(o, "Evaluated points with a valid measurement", std::to_string(d.evaluated_valid),
-                "outlier-denominator");
-            row(o, "Query failed (not in the distribution)", std::to_string(d.query_failed));
-            row(o, "Beyond radius", std::to_string(d.beyond_count), "outlier-beyond");
-            row(o, "Beyond fraction", num(d.beyond_fraction));
-            row(o, "Beyond distance min / median / p95 / max (mm)",
-                num(d.min_mm) + " / " + num(d.median_mm) + " / " + num(d.p95_mm) + " / " +
-                    num(d.max_mm));
-            row(o, "Beyond by tolerance state (in / out / indeterminate)",
-                std::to_string(d.beyond_in_tolerance) + " / " +
-                    std::to_string(d.beyond_out_of_tolerance) + " / " +
-                    std::to_string(d.beyond_indeterminate));
-            row(o, "Beyond by membership (accepted algorithmic region / unsupported / none)",
-                std::to_string(d.beyond_in_accepted_regions) + " / " +
-                    std::to_string(d.beyond_in_unsupported_exceedances) + " / " +
-                    std::to_string(d.beyond_in_no_region));
-            o += "</tbody>\n</table>\n";
-            break;
-        }
+    // ------------------------------------------------------------ assemble
+    std::string h;
+    h += "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n";
+    h += "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n";
+    h += "<title>Inspection report: " + html_escape(m.id.component_id) + "</title>\n";
+    h += std::string("<style>") + kCss + "</style>\n</head>\n<body>\n";
+    h += "<header>\n<h1>Scan-to-CAD inspection report</h1>\n";
+    h += "<p class=\"ident\">Component <strong id=\"component-id\">" + html_escape(m.id.component_id) +
+         "</strong>; scan <span id=\"scan-id\">" + html_escape(m.id.scan_id) + "</span>; CAD "
+         "<span id=\"cad-id\">" + html_escape(m.id.cad_id) + "</span>. Units: millimetres.</p>\n";
+    h += "<nav aria-label=\"Report sections\">\n<ul>\n";
+    for (const auto& n : nav) {
+        h += "<li><a href=\"#" + n.first + "\">" + n.second + "</a></li>\n";
     }
-    o += "</section>\n\n";
-
-    // Artifacts.
-    o += "<section id=\"artifacts\">\n<h2>Artifacts</h2>\n<ul>\n";
-    const auto link = [&o](const std::string& name, const char* label, const char* id) {
-        o += std::string("<li>") + label + ": <a id=\"" + id + "\" href=\"" + html_escape(name) +
-             "\">" + html_escape(name) + "</a></li>\n";
-    };
-    if (m.has_results) {
-        link(m.artifacts.csv, "Per-point deviations (CSV)", "link-csv");
-        if (m.heatmap_available) {
-            link(m.artifacts.ply, "Colored heatmap (PLY)", "link-ply");
-        } else {
-            o += "<li>Colored heatmap (PLY): <span class=\"na\" id=\"ply-unavailable\">not produced "
-                 "(no eligible heatmap vertex)</span></li>\n";
-        }
-    } else {
-        o += "<li>CSV and heatmap: <span class=\"na\">not produced (registration failed)</span></li>\n";
-    }
-    if (m.manifest_text) link(m.artifacts.manifest, "Run manifest (JSON)", "link-manifest");
-    link(m.artifacts.json, "Structured report (JSON, completion marker)", "link-json");
-    o += "</ul>\n</section>\n";
-
-    // Limitations.
-    o += "<section id=\"limitations\">\n<h2>Limitations</h2>\n<ul>\n";
-    for (const std::string& l : limitations(m)) {
-        o += "<li>" + html_escape(l) + "</li>\n";
-    }
-    o += "<li>Outlier diagnostics, when configured, are non-authoritative and cannot confirm a "
-         "measurement as spurious.</li>\n";
-    o += "</ul>\n</section>\n</main>\n</body>\n</html>\n";
-    out = std::move(o);
+    h += "</ul>\n</nav>\n</header>\n<main>\n";
+    h += o;
+    h += "</main>\n</body>\n</html>\n";
+    out = std::move(h);
     return Status::ok();
 }
 

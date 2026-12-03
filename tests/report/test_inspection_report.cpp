@@ -7,9 +7,11 @@
 // published directories; no JSON parser is added to the code base. Those tests
 // are skipped when python3 is unavailable.
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <regex>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -437,6 +439,184 @@ TEST(InspectionReportTest, PublishedArtifactsAgreeAcrossParsedJsonCsvAndHtml) {
     PublicationResult pub;
     ASSERT_TRUE(publish_inspection_artifacts(sub.string(), model_of(failure_input()), pub).is_ok());
     EXPECT_EQ(run_artifact_checker(sub), 0);
+}
+
+// ---- HTML presentation (display only; the machine-readable text of every id'd element,
+// ---- every artifact href and the conditional artifact availability are unchanged).
+
+namespace {
+
+// Every `id="..."` attribute value of the document, in order.
+std::vector<std::string> ids_of(const std::string& h) {
+    std::vector<std::string> ids;
+    const std::regex re("\\sid=\"([^\"]*)\"");
+    for (std::sregex_iterator it(h.begin(), h.end(), re), end; it != end; ++it) {
+        ids.push_back((*it)[1]);
+    }
+    return ids;
+}
+
+const char* const kNbsp = "\xC2\xA0";
+
+}  // namespace
+
+TEST(InspectionReportTest, HtmlKeepsTheMachineReadableContractForAllFiveOutcomes) {
+    Pass pass; Fail fail; Inconclusive inc; Insufficient ins;
+    struct Case { const InspectionReportInput* in; const char* verdict; const char* coverage; };
+    const Case cases[4] = {{&pass.input, "PASS", "SUFFICIENT"},
+                           {&fail.input, "FAIL", "SUFFICIENT"},
+                           {&inc.input, "INCONCLUSIVE", "SUFFICIENT"},
+                           {&ins.input, "INSUFFICIENT COVERAGE", "BELOW_MINIMUM"}};
+    std::vector<std::string> pages;
+    for (const Case& c : cases) {
+        const InspectionReportModel m = model_of(*c.in);
+        const std::string h = html_of(m);
+        pages.push_back(h);
+        const InspectionLedger& l = m.result.population.ledger;
+        // Exact machine tokens and unformatted integers (no thousands separators, no units).
+        EXPECT_TRUE(contains(h, std::string("id=\"verdict\">") + c.verdict + "<")) << c.verdict;
+        EXPECT_TRUE(contains(h, std::string("id=\"coverage-status\">") + c.coverage + "<"));
+        EXPECT_TRUE(contains(h, "id=\"registration-succeeded\">true<"));
+        EXPECT_TRUE(contains(h, "id=\"registration-source\">SUPPLIED_ALIGNMENT<"));
+        EXPECT_TRUE(contains(h, "id=\"deviation-mode\">SIGNED<"));
+        EXPECT_TRUE(contains(h, "id=\"ledger-input\">" + std::to_string(l.input_points) + "<"));
+        EXPECT_TRUE(contains(h, "id=\"ledger-evaluated\">" + std::to_string(l.evaluated) + "<"));
+        EXPECT_TRUE(contains(h, "id=\"eval-out-of-tolerance\">" +
+                                    std::to_string(l.out_of_tolerance) + "<"));
+        EXPECT_TRUE(contains(h, "id=\"tol-t-minus\">1<"));
+        EXPECT_TRUE(contains(h, "id=\"tol-t-plus\">1<"));
+        // Artifact hrefs and conditional availability.
+        EXPECT_TRUE(contains(h, "id=\"link-csv\" href=\"deviations.csv\""));
+        EXPECT_TRUE(contains(h, "id=\"link-ply\" href=\"heatmap.ply\""));
+        EXPECT_TRUE(contains(h, "id=\"link-json\" href=\"result.json\""));
+        EXPECT_FALSE(contains(h, "id=\"link-manifest\""));  // no manifest text in the model
+        // No duplicate element id.
+        std::vector<std::string> ids = ids_of(h);
+        std::sort(ids.begin(), ids.end());
+        EXPECT_TRUE(std::adjacent_find(ids.begin(), ids.end()) == ids.end()) << c.verdict;
+        // Self-contained: no script, external reference or resource.
+        EXPECT_FALSE(std::regex_search(h, std::regex("https?://|<script|<link|\\ssrc=|url\\(|@import")));
+        EXPECT_TRUE(contains(h, "name=\"viewport\""));
+        EXPECT_TRUE(contains(h, "@media print"));
+    }
+    // Registration failure: no verdict, no CSV or PLY link, explicit omission reasons.
+    const std::string f = html_of(model_of(failure_input()));
+    EXPECT_TRUE(contains(f, "id=\"verdict\">NONE<"));
+    EXPECT_TRUE(contains(f, "id=\"registration-succeeded\">false<"));
+    EXPECT_TRUE(contains(f, "id=\"deviation-mode\">UNAVAILABLE<"));
+    EXPECT_FALSE(contains(f, "id=\"link-csv\""));
+    EXPECT_FALSE(contains(f, "id=\"link-ply\""));
+    EXPECT_TRUE(contains(f, "not produced (registration failed)"));
+    EXPECT_TRUE(contains(f, "id=\"link-json\" href=\"result.json\""));
+    // The presentation of the five situations is distinct.
+    EXPECT_TRUE(contains(pages[0], "verdict v-pass"));
+    EXPECT_TRUE(contains(pages[1], "verdict v-fail"));
+    EXPECT_TRUE(contains(pages[2], "verdict v-inc"));
+    EXPECT_TRUE(contains(pages[3], "verdict v-cov"));
+    EXPECT_TRUE(contains(f, "verdict v-none"));
+}
+
+TEST(InspectionReportTest, HtmlOutcomeWordingSeparatesDecisionsFromNoDecisionAndRegistrationFailure) {
+    Pass pass; Fail fail; Inconclusive inc; Insufficient ins;
+    const std::string p = html_of(model_of(pass.input)), x = html_of(model_of(fail.input)),
+                      i = html_of(model_of(inc.input)), c = html_of(model_of(ins.input)),
+                      n = html_of(model_of(failure_input()));
+    EXPECT_TRUE(contains(p, "Inspection decision: every evaluated point was resolved as within"));
+    EXPECT_TRUE(contains(x, "Inspection decision: at least one defect region"));
+    EXPECT_TRUE(contains(c, "neither a PASS nor a FAIL is decided"));
+    EXPECT_TRUE(contains(c, "not a registration failure"));
+    EXPECT_TRUE(contains(c, "Estimated surface coverage is below the configured minimum."));
+    EXPECT_TRUE(contains(i, "Coverage was sufficient, but some points could not be resolved"));
+    EXPECT_FALSE(contains(i, "not a registration failure"));
+    EXPECT_TRUE(contains(n, "No verdict produced"));
+    EXPECT_TRUE(contains(n, "no inspection verdict was produced"));
+    EXPECT_TRUE(contains(n, "not an inspection FAIL"));
+    // A failed registration is never styled or worded as a FAIL or a PASS decision.
+    EXPECT_FALSE(contains(n, "verdict v-fail"));
+    EXPECT_FALSE(contains(n, "verdict v-pass"));
+    EXPECT_FALSE(contains(n, "Inspection decision"));
+    // Only PASS and FAIL are decisions.
+    for (const std::string* h : {&i, &c}) {
+        EXPECT_FALSE(contains(*h, "Inspection decision"));
+    }
+    // Readable terminology next to the retained machine tokens.
+    EXPECT_TRUE(contains(n, "<span>Harness supplied failed gate</span> <code class=\"tok\" "
+                            "id=\"registration-outcome\">HARNESS_SUPPLIED_FAILED_GATE</code>"));
+    EXPECT_TRUE(contains(x, "<code class=\"tok\">CONFIRMED_DEFECT_REGION</code>"));
+    EXPECT_TRUE(contains(c, "<span>Below the configured minimum</span> <code class=\"tok\" "
+                            "id=\"coverage-status\">BELOW_MINIMUM</code>"));
+    // Not applicable (supplied alignment) is distinct from unavailable (failed registration).
+    EXPECT_TRUE(contains(p, "not applicable"));
+    EXPECT_TRUE(contains(n, "id=\"registration-spec-status\"><span class=\"na\">unavailable</span>"));
+    // Fallback mode keeps its prominent warning.
+    Scenario fb(cad_test::reversed_winding(cube8()), top_grid(8.0), band(1.0, 1.0), grouping(0.5, 2),
+                generous_coverage());
+    const std::string fh = html_of(model_of(fb.input));
+    EXPECT_TRUE(contains(fh, "class=\"mode warn\""));
+    EXPECT_TRUE(contains(fh, "UNSIGNED FALLBACK: signed deviation is NOT available"));
+}
+
+TEST(InspectionReportTest, HtmlDisplayFormattingKeepsSmallValuesCountsAndDenominators) {
+    // Fail: 81 grid points + 2 points 2 mm off the top face; limits 1 mm. Evaluated 83, out 2.
+    // 2 / 83 = 2.4096...: four significant digits "2.410" of evaluated points.
+    Fail f;
+    const std::string h = html_of(model_of(f.input));
+    EXPECT_TRUE(contains(h, "2 of 83 evaluated points<small>2.410" + std::string(kNbsp) +
+                                "% of evaluated points</small>"));
+    EXPECT_TRUE(contains(h, "<dt>Input points</dt><dd>83</dd>"));
+    EXPECT_TRUE(contains(h, "id=\"cls-fraction\">"));  // raw fraction text, exact
+    EXPECT_TRUE(contains(h, "<span>2.410" + std::string(kNbsp) + "%</span><span hidden "
+                                "id=\"cls-fraction\">0.02409638554216"));
+
+    // Thousands separators in display text only; the id'd machine text is unformatted.
+    std::vector<Vector3d> many = top_grid(8.0);
+    for (int i = 0; i < 1000; ++i) many.emplace_back(4, 4, 8);
+    Scenario big(cube8(), many, band(1.0, 1.0), grouping(0.5, 2), generous_coverage());
+    const std::string bh = html_of(model_of(big.input));
+    EXPECT_TRUE(contains(bh, "<span>1,081</span><span hidden id=\"ledger-input\">1081</span>"));
+    EXPECT_TRUE(contains(bh, "id=\"ledger-evaluated\">1081<"));
+    EXPECT_FALSE(contains(bh, "id=\"ledger-input\">1,081"));
+
+    // A small nonzero deviation (2^-20 mm) is never displayed as zero.
+    std::vector<Vector3d> pts = top_grid(8.0);
+    pts.emplace_back(4, 4, kAmbiguous);
+    Scenario tiny(cube8(), pts, band(1.0, 1.0), grouping(0.5, 2), generous_coverage());
+    const std::string th = html_of(model_of(tiny.input));
+    EXPECT_TRUE(contains(th, "9.537e-07"));
+    EXPECT_FALSE(contains(th, ">0.000<"));
+
+    // Unavailable is never shown as zero: nothing is classified, and nothing is evaluated.
+    Scenario q(cube8(), {Vector3d(1e39, 0, 0)}, band(1.0, 1.0), grouping(0.5, 2), generous_coverage());
+    const std::string qh = html_of(model_of(q.input));
+    EXPECT_TRUE(contains(qh, "id=\"cls-fraction\"><span class=\"na\">unavailable</span>"));
+    EmptyRequired e;
+    const std::string eh = html_of(model_of(e.input));
+    EXPECT_TRUE(contains(eh, "no point was evaluated"));
+    EXPECT_FALSE(contains(eh, "0 of 0"));
+    const std::string nh = html_of(model_of(failure_input()));
+    EXPECT_TRUE(contains(nh, "<dt>Input points</dt><dd><span class=\"na\">unavailable</span></dd>"));
+    EXPECT_TRUE(contains(nh, "<dt>Out of tolerance</dt><dd><span class=\"na\">unavailable</span></dd>"));
+    EXPECT_TRUE(contains(nh, "<dt>Estimated surface coverage</dt><dd><span class=\"na\">unavailable"));
+
+    // Configured limits and the seed keep their exact text; the transform is split into the
+    // dimensionless rotation and the translation in millimetres.
+    EXPECT_TRUE(contains(html_of(model_of(failure_input())), "id=\"tol-t-minus\">0.25<"));
+    const std::string ph = html_of(model_of(Pass().input));
+    EXPECT_TRUE(contains(ph, "Rotation R (dimensionless)"));
+    EXPECT_TRUE(contains(ph, "Translation t (mm)"));
+    EXPECT_TRUE(contains(ph, "id=\"transform\""));
+}
+
+TEST(InspectionReportTest, HtmlEscapesProvenanceTextExactlyOnce) {
+    Pass s;
+    InspectionReportInput in = s.input;
+    const std::string sha(64, 'a');
+    in.inputs = InputProvenance{{"a&b<c>.stl", 1234567, sha}, {"scan.ply", 5, sha}, {"cfg.json", 6, sha}};
+    const std::string h = html_of(model_of(in));
+    EXPECT_TRUE(contains(h, "a&amp;b&lt;c&gt;.stl"));
+    EXPECT_FALSE(contains(h, "&amp;amp;"));
+    EXPECT_FALSE(contains(h, "<c>"));
+    EXPECT_TRUE(contains(h, "<span>1,234,567</span>"));
 }
 
 }  // namespace
